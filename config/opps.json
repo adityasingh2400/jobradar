@@ -1,0 +1,544 @@
+{
+  "_comment": "Opportunity radar: hackathons, fellowships, residencies, programs. Edit freely. watch[].t is the tier (S, A, B), the same idea as tiers.json. watch[].deadline (ISO time) is for dates read on the official page; watch[].apply is the sign-up link to open.",
+  "repo": "adityasingh2400/jobradar",
+  "branch": "opps",
+  "grad": 2028,
+  "near": [
+    "San Francisco",
+    "Bay Area",
+    "Palo Alto",
+    "Stanford",
+    "Berkeley",
+    "Mountain View",
+    "San Jose",
+    "Santa Clara",
+    "Sunnyvale",
+    "Menlo Park",
+    "Redwood City",
+    "Cupertino",
+    "Fremont",
+    "Oakland",
+    "San Mateo",
+    "South San Francisco",
+    "Santa Cruz",
+    "Davis",
+    "Santa Barbara",
+    "Isla Vista",
+    "Goleta",
+    "Los Angeles",
+    "Pasadena",
+    "Irvine",
+    "Long Beach",
+    "Santa Monica",
+    "El Segundo",
+    "Riverside",
+    "San Diego",
+    "La Jolla"
+  ],
+  "geos": [
+    [
+      37.77,
+      -122.42
+    ],
+    [
+      37.39,
+      -122.08
+    ],
+    [
+      34.05,
+      -118.24
+    ],
+    [
+      34.42,
+      -119.7
+    ],
+    [
+      32.88,
+      -117.23
+    ]
+  ],
+  "lumaQueries": [
+    "hackathon",
+    "buildathon",
+    "hack day",
+    "AI hackathon",
+    "hiring hackathon",
+    "fellowship",
+    "residency",
+    "founder fellowship",
+    "build day",
+    "robotics hackathon",
+    "datathon",
+    "demo day student"
+  ],
+  "hosts": {
+    "S": [
+      "OpenAI",
+      "Anthropic",
+      "Claude",
+      "Meta",
+      "Amazon",
+      "AWS",
+      "Google",
+      "Google DeepMind",
+      "DeepMind",
+      "Gemini",
+      "SpaceX",
+      "SpaceXSI",
+      "xAI",
+      "Grok",
+      "Tesla",
+      "NVIDIA",
+      "Microsoft",
+      "Apple",
+      "Y Combinator",
+      "YC",
+      "Stripe",
+      "Palantir",
+      "Anduril",
+      "Databricks",
+      "Cursor",
+      "Anysphere",
+      "Cognition",
+      "Perplexity",
+      "Mistral",
+      "Scale AI",
+      "Figma",
+      "Ramp",
+      "Vercel",
+      "Notion",
+      "Jane Street",
+      "Citadel",
+      "Hudson River Trading",
+      "Two Sigma",
+      "Sequoia",
+      "a16z",
+      "Andreessen Horowitz",
+      "Founders Fund",
+      "Kleiner Perkins",
+      "Waymo",
+      "Coinbase",
+      "Snowflake",
+      "Cloudflare"
+    ],
+    "A": [
+      "Cerebral Valley",
+      "Founders, Inc",
+      "Founders Inc",
+      "South Park Commons",
+      "AGI House",
+      "HF0",
+      "ElevenLabs",
+      "Replit",
+      "Modal",
+      "Together AI",
+      "Hugging Face",
+      "LangChain",
+      "Cohere",
+      "Groq",
+      "Cerebras",
+      "Exa",
+      "Lovable",
+      "Supabase",
+      "Physical Intelligence",
+      "Figure",
+      "Skild",
+      "Postman",
+      "GitHub",
+      "Salesforce",
+      "IBM",
+      "AMD",
+      "Qualcomm",
+      "Roblox",
+      "Snap",
+      "Entrepreneur First",
+      "Greylock",
+      "Lightspeed",
+      "General Catalyst",
+      "Bessemer",
+      "Pear VC",
+      "Neo",
+      "AI Tinkerers",
+      "Iterate",
+      "Major League Hacking",
+      "ETHGlobal"
+    ]
+  },
+  "companies": [
+    "OpenAI",
+    "Anthropic",
+    "Claude",
+    "Meta",
+    "Amazon",
+    "AWS",
+    "Google DeepMind",
+    "Gemini",
+    "SpaceX",
+    "xAI",
+    "Grok",
+    "NVIDIA",
+    "Microsoft",
+    "Y Combinator",
+    "Stripe",
+    "Palantir",
+    "Anduril",
+    "Databricks",
+    "Cursor",
+    "Cognition",
+    "Perplexity",
+    "Mistral",
+    "Figma",
+    "Ramp",
+    "Vercel",
+    "Notion",
+    "Tesla",
+    "ElevenLabs",
+    "Cerebral Valley",
+    "a16z"
+  ],
+  "watch": [
+    {
+      "n": "TreeHacks",
+      "k": "hackathon",
+      "t": "S",
+      "org": "Stanford",
+      "city": "Stanford, CA",
+      "u": "https://www.treehacks.com/",
+      "apply": "https://trunk.treehacks.com"
+    },
+    {
+      "n": "LA Hacks",
+      "k": "hackathon",
+      "t": "S",
+      "org": "UCLA",
+      "city": "Los Angeles, CA",
+      "u": "https://lahacks.com/",
+      "apply": "https://apply.lahacks.com"
+    },
+    {
+      "n": "Cal Hacks",
+      "k": "hackathon",
+      "t": "S",
+      "org": "UC Berkeley",
+      "city": "San Francisco, CA",
+      "u": "https://calhacks.io/"
+    },
+    {
+      "n": "SB Hacks",
+      "k": "hackathon",
+      "t": "A",
+      "org": "UC Santa Barbara",
+      "city": "Isla Vista, CA",
+      "u": "https://sbhacks.com/",
+      "apply": "https://storke.sbhacks.com",
+      "deadline": "2027-01-04T07:59:00Z"
+    },
+    {
+      "n": "Hacktech",
+      "k": "hackathon",
+      "t": "A",
+      "org": "Caltech",
+      "city": "Pasadena, CA",
+      "u": "https://hacktech.io/"
+    },
+    {
+      "n": "DiamondHacks",
+      "k": "hackathon",
+      "t": "A",
+      "org": "UC San Diego",
+      "city": "La Jolla, CA",
+      "u": "https://www.diamondhacks.acmucsd.com/"
+    },
+    {
+      "n": "DataHacks",
+      "k": "hackathon",
+      "t": "B",
+      "org": "UC San Diego",
+      "city": "La Jolla, CA",
+      "u": "https://datahacks.ds3ucsd.com/"
+    },
+    {
+      "n": "IrvineHacks",
+      "k": "hackathon",
+      "t": "B",
+      "org": "UC Irvine",
+      "city": "Irvine, CA",
+      "u": "https://irvinehacks.com/"
+    },
+    {
+      "n": "CruzHacks",
+      "k": "hackathon",
+      "t": "B",
+      "org": "UC Santa Cruz",
+      "city": "Santa Cruz, CA",
+      "u": "https://www.cruzhacks.com/"
+    },
+    {
+      "n": "SF Hacks",
+      "k": "hackathon",
+      "t": "B",
+      "org": "SF State",
+      "city": "San Francisco, CA",
+      "u": "https://www.sfhacks.io/"
+    },
+    {
+      "n": "HackDavis",
+      "k": "hackathon",
+      "t": "B",
+      "org": "UC Davis",
+      "city": "Davis, CA",
+      "u": "https://hackdavis.io/"
+    },
+    {
+      "n": "BeachHacks",
+      "k": "hackathon",
+      "t": "B",
+      "org": "CSU Long Beach",
+      "city": "Long Beach, CA",
+      "u": "https://beachhacks.com/"
+    },
+    {
+      "n": "HackMIT",
+      "k": "hackathon",
+      "t": "S",
+      "org": "MIT",
+      "city": "Cambridge, MA",
+      "u": "https://hackmit.org/"
+    },
+    {
+      "n": "PennApps",
+      "k": "hackathon",
+      "t": "A",
+      "org": "Penn",
+      "city": "Philadelphia, PA",
+      "u": "https://pennapps.com/"
+    },
+    {
+      "n": "HackIllinois",
+      "k": "hackathon",
+      "t": "A",
+      "org": "UIUC",
+      "city": "Urbana, IL",
+      "u": "https://hackillinois.org/"
+    },
+    {
+      "n": "Hack the North",
+      "k": "hackathon",
+      "t": "A",
+      "org": "Waterloo",
+      "city": "Waterloo, Canada",
+      "u": "https://hackthenorth.com/"
+    },
+    {
+      "n": "Robotics' First Exam",
+      "k": "hackathon",
+      "t": "S",
+      "org": "Robotics' First Exam",
+      "city": "San Francisco, CA",
+      "u": "https://x.com/Robotics1stExam",
+      "nofetch": true
+    },
+    {
+      "n": "Iterate hackathons",
+      "k": "hackathon",
+      "t": "A",
+      "org": "Iterate",
+      "city": "San Francisco, CA",
+      "u": "https://x.com/HackIterate",
+      "nofetch": true
+    },
+    {
+      "n": "Kleiner Perkins Fellows",
+      "k": "fellowship",
+      "t": "S",
+      "org": "Kleiner Perkins",
+      "city": "Bay Area",
+      "u": "https://www.kleinerperkins.com/fellows"
+    },
+    {
+      "n": "Neo Scholars",
+      "k": "fellowship",
+      "t": "S",
+      "org": "Neo",
+      "city": "",
+      "u": "https://neo.com/scholars"
+    },
+    {
+      "n": "8VC Engineering Fellowship",
+      "k": "fellowship",
+      "t": "A",
+      "org": "8VC",
+      "city": "",
+      "u": "https://www.8vc.com/fellowships"
+    },
+    {
+      "n": "Z Fellows",
+      "k": "fellowship",
+      "t": "A",
+      "org": "Z Fellows",
+      "city": "Virtual + SF",
+      "u": "https://www.zfellows.com/",
+      "rolling": true
+    },
+    {
+      "n": "Thiel Fellowship",
+      "k": "fellowship",
+      "t": "B",
+      "org": "Thiel Foundation",
+      "city": "",
+      "u": "https://thielfellowship.org/",
+      "rolling": true,
+      "note": "Requires leaving school"
+    },
+    {
+      "n": "Emergent Ventures",
+      "k": "grant",
+      "t": "A",
+      "org": "Mercatus",
+      "city": "",
+      "u": "https://www.mercatus.org/emergent-ventures",
+      "rolling": true
+    },
+    {
+      "n": "Greylock Edge",
+      "k": "residency",
+      "t": "A",
+      "org": "Greylock",
+      "city": "",
+      "u": "https://greylock.com/edge",
+      "rolling": true
+    },
+    {
+      "n": "South Park Commons Founder Fellowship",
+      "k": "fellowship",
+      "t": "A",
+      "org": "South Park Commons",
+      "city": "San Francisco, CA",
+      "u": "https://www.southparkcommons.com/founder-fellowship"
+    },
+    {
+      "n": "The Residency",
+      "k": "residency",
+      "t": "A",
+      "org": "The Residency",
+      "city": "San Francisco, CA",
+      "u": "https://www.livetheresidency.com/"
+    },
+    {
+      "n": "HF0",
+      "k": "residency",
+      "t": "A",
+      "org": "HF0",
+      "city": "San Francisco, CA",
+      "u": "https://www.hf0.com/"
+    },
+    {
+      "n": "Founders, Inc.",
+      "k": "residency",
+      "t": "A",
+      "org": "Founders, Inc.",
+      "city": "San Francisco, CA",
+      "u": "https://f.inc/"
+    },
+    {
+      "n": "Anthropic Fellows Program",
+      "k": "fellowship",
+      "t": "S",
+      "org": "Anthropic",
+      "city": "",
+      "u": "https://alignment.anthropic.com/"
+    },
+    {
+      "n": "OpenAI Residency",
+      "k": "residency",
+      "t": "S",
+      "org": "OpenAI",
+      "city": "San Francisco, CA",
+      "u": "https://openai.com/careers/emerging-talent/"
+    },
+    {
+      "n": "YC AI Startup School",
+      "k": "program",
+      "t": "S",
+      "org": "Y Combinator",
+      "city": "San Francisco, CA",
+      "u": "https://events.ycombinator.com/"
+    },
+    {
+      "n": "YC Summer Fellows",
+      "k": "grant",
+      "t": "S",
+      "org": "Y Combinator",
+      "city": "",
+      "u": "https://www.ycombinator.com/blog"
+    },
+    {
+      "n": "Palantir student programs",
+      "k": "fellowship",
+      "t": "S",
+      "org": "Palantir",
+      "city": "",
+      "u": "https://www.palantir.com/careers/students/"
+    },
+    {
+      "n": "Jane Street programs and events",
+      "k": "program",
+      "t": "S",
+      "org": "Jane Street",
+      "city": "New York, NY",
+      "u": "https://www.janestreet.com/join-jane-street/programs-and-events/"
+    },
+    {
+      "n": "Citadel Datathon and competitions",
+      "k": "competition",
+      "t": "S",
+      "org": "Citadel",
+      "city": "",
+      "u": "https://www.citadel.com/careers/programs-and-events/"
+    },
+    {
+      "n": "Pear Fellows",
+      "k": "fellowship",
+      "t": "B",
+      "org": "Pear VC",
+      "city": "Bay Area",
+      "u": "https://pear.vc/fellows/"
+    },
+    {
+      "n": "MLH Fellowship",
+      "k": "fellowship",
+      "t": "B",
+      "org": "MLH",
+      "city": "Remote",
+      "u": "https://fellowship.mlh.io/"
+    },
+    {
+      "n": "Google Summer of Code",
+      "k": "program",
+      "t": "A",
+      "org": "Google",
+      "city": "Remote",
+      "u": "https://summerofcode.withgoogle.com/"
+    }
+  ],
+  "x": {
+    "_comment": "Read-only searches in a signed-in Chrome of its own. {since} becomes a date a few days back. Keep this list short: X limits automated use.",
+    "everyHours": 3,
+    "tabs": 3,
+    "scrolls": 2,
+    "queries": [
+      "hackathon (apply OR applications OR register OR \"sign up\") (SF OR \"San Francisco\" OR \"Bay Area\") filter:links min_faves:5 since:{since}",
+      "hackathon (OpenAI OR Anthropic OR Claude OR \"Google DeepMind\" OR Gemini) (apply OR register OR join) min_faves:15 since:{since}",
+      "hackathon (Meta OR AWS OR Amazon OR NVIDIA OR SpaceX OR SpaceXSI OR xAI OR Tesla) (apply OR register OR join) min_faves:15 since:{since}",
+      "(\"YC hackathon\" OR \"Y Combinator hackathon\" OR \"startup school\") (apply OR applications OR register) since:{since}",
+      "hackathon (\"$50k\" OR \"$100k\" OR \"$25k\" OR \"cash prizes\" OR \"in prizes\") (apply OR register) min_faves:10 since:{since}",
+      "(residency OR fellowship) (\"applications are open\" OR \"applications open\" OR \"apply by\") (founders OR builders OR engineers OR undergrads OR students) min_faves:15 since:{since}",
+      "(\"hacker house\" OR \"builder residency\" OR \"summer fellowship\") (apply OR applications) min_faves:10 since:{since}",
+      "(internship OR intern) (\"DM me\" OR \"reply with\" OR \"email me\") (AI OR robotics OR research) (founding OR startup OR lab) min_faves:20 since:{since}",
+      "(hackathon OR fellowship OR residency) (undergrad OR \"college students\" OR students) (deadline OR \"last chance\" OR \"closes\" OR \"due\") min_faves:8 since:{since}",
+      "(robotics OR \"physical AI\" OR hardware) hackathon (apply OR register) min_faves:5 since:{since}",
+      "(from:cerebral_valley OR from:HackIterate OR from:Robotics1stExam OR from:agihouse_org OR from:southpkcommons OR from:fdotinc OR from:HF0Residency OR from:zfellows OR from:MLHacks) since:{since}",
+      "(from:OpenAIDevs OR from:AnthropicAI OR from:claudeai OR from:GoogleDeepMind OR from:ycombinator OR from:NVIDIAAIDev OR from:awsdevelopers OR from:hackwithtrees OR from:lahacks OR from:CalHacks) (hackathon OR fellowship OR students OR apply) since:{since}"
+    ]
+  }
+}

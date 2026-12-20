@@ -17,5 +17,6 @@ jobs:
           node-version: 22
       - run: node test/engine.test.mjs
       - run: node test/classify.test.mjs
+      - run: node test/opps.test.mjs
       - name: All adapters load
         run: node -e "import('./radar/sources/index.mjs').then(m=>m.loadAdapters()).then(a=>{console.log(a.length,'sources');if(a.length<40)process.exit(1)})"

@@ -62,3 +62,28 @@ gh workflow run radar -f force=true
 ```
 
 Add a company: put its board in `config/seeds.json` (or just wait; any company that shows up on an aggregator is added to the watchlist by the daily `discover` job). Add a whole new career-site type: drop an adapter in `radar/sources/platforms/` or `custom/` following `radar/sources/CONTRACT.md`.
+
+## Opportunity radar
+
+Hackathons, fellowships, residencies and programs, ranked together with the best internships from the job radar.
+
+| Path | What |
+|---|---|
+| `config/opps.json` | what to search, big names and their tiers, flagship programs to watch, the X searches |
+| `radar/opps/collect.mjs` | collectors: Luma, MLH, Devpost, Cerebral Valley, watched pages |
+| `radar/opps/mail_links.py` | public event links found in recent mail (pattern matching only, invite tokens stripped) |
+| `radar/opps/xweb.mjs` | X searches in a Chrome of its own, signed in once by hand; read only, light, stops for a day if X objects |
+| `radar/opps/scout.mjs` | once a day, Claude with web search only: posts, newsletters, niche groups; every find needs evidence |
+| `radar/opps/rank.mjs` | merge, score, pick |
+| `widget/` | the iPhone widget that reads `top.json` from the `opps` branch |
+
+```bash
+mac/install-opps.sh                              # run every 3 hours
+node radar/opps/run.mjs show                     # today's ranking
+node radar/opps/run.mjs done "TreeHacks"         # applied or not wanted: leave it out
+node radar/opps/run.mjs x-login                  # sign in to X, once
+node test/opps.test.mjs
+```
+
+It publishes to its own `opps` branch, so it never competes with the job runners for `data`. What was applied to or
+dismissed, posts and mail links stay in `~/.jobradar/opps-state`.
