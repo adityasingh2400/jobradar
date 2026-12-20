@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs the opportunity radar as a LaunchAgent: every 3 hours, and once at login. A run missed while the Mac
+# Installs the opportunity radar as a LaunchAgent: every 10 minutes, and once at login. A run missed while the Mac
 # slept happens on waking. Uninstall: launchctl bootout gui/$(id -u)/com.jobradar.opps; rm the plist below.
 set -euo pipefail
 LABEL="com.jobradar.opps"
@@ -17,7 +17,7 @@ cat > "$PLIST" <<EOF
   <key>ProgramArguments</key><array><string>$NODE</string><string>$APP/radar/opps/run.mjs</string><string>auto</string></array>
   <key>WorkingDirectory</key><string>$HOME/.jobradar</string>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>$DIRS:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string><key>HOME</key><string>$HOME</string></dict>
-  <key>StartInterval</key><integer>10800</integer>
+  <key>StartInterval</key><integer>600</integer>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
   <key>StandardOutPath</key><string>$LOG</string><key>StandardErrorPath</key><string>$LOG</string>
@@ -26,4 +26,4 @@ EOF
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 for _ in $(seq 1 20); do launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break; sleep 0.5; done
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "Installed $LABEL, every 3 hours. Log: $LOG"
+echo "Installed $LABEL, every 10 minutes. Log: $LOG"

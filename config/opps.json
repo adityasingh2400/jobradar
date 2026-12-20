@@ -522,23 +522,61 @@
     }
   ],
   "x": {
-    "_comment": "Read-only searches in a signed-in Chrome of its own. {since} becomes a date a few days back. Keep this list short: X limits automated use.",
-    "everyHours": 3,
+    "_comment": "Read-only searches in a signed-in Chrome of its own. {since} becomes a date a few days back. hot = where things drop first: every hotHours by day, one screen each; the others every restHours. Keep the list short: X limits automated use.",
     "tabs": 3,
     "scrolls": 2,
     "queries": [
-      "hackathon (apply OR applications OR register OR \"sign up\") (SF OR \"San Francisco\" OR \"Bay Area\") filter:links min_faves:5 since:{since}",
-      "hackathon (OpenAI OR Anthropic OR Claude OR \"Google DeepMind\" OR Gemini) (apply OR register OR join) min_faves:15 since:{since}",
-      "hackathon (Meta OR AWS OR Amazon OR NVIDIA OR SpaceX OR SpaceXSI OR xAI OR Tesla) (apply OR register OR join) min_faves:15 since:{since}",
-      "(\"YC hackathon\" OR \"Y Combinator hackathon\" OR \"startup school\") (apply OR applications OR register) since:{since}",
-      "hackathon (\"$50k\" OR \"$100k\" OR \"$25k\" OR \"cash prizes\" OR \"in prizes\") (apply OR register) min_faves:10 since:{since}",
-      "(residency OR fellowship) (\"applications are open\" OR \"applications open\" OR \"apply by\") (founders OR builders OR engineers OR undergrads OR students) min_faves:15 since:{since}",
-      "(\"hacker house\" OR \"builder residency\" OR \"summer fellowship\") (apply OR applications) min_faves:10 since:{since}",
-      "(internship OR intern) (\"DM me\" OR \"reply with\" OR \"email me\") (AI OR robotics OR research) (founding OR startup OR lab) min_faves:20 since:{since}",
-      "(hackathon OR fellowship OR residency) (undergrad OR \"college students\" OR students) (deadline OR \"last chance\" OR \"closes\" OR \"due\") min_faves:8 since:{since}",
-      "(robotics OR \"physical AI\" OR hardware) hackathon (apply OR register) min_faves:5 since:{since}",
-      "(from:cerebral_valley OR from:HackIterate OR from:Robotics1stExam OR from:agihouse_org OR from:southpkcommons OR from:fdotinc OR from:HF0Residency OR from:zfellows OR from:MLHacks) since:{since}",
-      "(from:OpenAIDevs OR from:AnthropicAI OR from:claudeai OR from:GoogleDeepMind OR from:ycombinator OR from:NVIDIAAIDev OR from:awsdevelopers OR from:hackwithtrees OR from:lahacks OR from:CalHacks) (hackathon OR fellowship OR students OR apply) since:{since}"
-    ]
+      {
+        "q": "hackathon (apply OR applications OR register OR \"sign up\") (SF OR \"San Francisco\" OR \"Bay Area\") filter:links min_faves:5 since:{since}"
+      },
+      {
+        "q": "hackathon (OpenAI OR Anthropic OR Claude OR \"Google DeepMind\" OR Gemini) (apply OR register OR join) min_faves:15 since:{since}",
+        "hot": true
+      },
+      {
+        "q": "hackathon (Meta OR AWS OR Amazon OR NVIDIA OR SpaceX OR SpaceXSI OR xAI OR Tesla) (apply OR register OR join) min_faves:15 since:{since}",
+        "hot": true
+      },
+      {
+        "q": "(\"YC hackathon\" OR \"Y Combinator hackathon\" OR \"startup school\") (apply OR applications OR register) since:{since}"
+      },
+      {
+        "q": "hackathon (\"$50k\" OR \"$100k\" OR \"$25k\" OR \"cash prizes\" OR \"in prizes\") (apply OR register) min_faves:10 since:{since}"
+      },
+      {
+        "q": "(residency OR fellowship) (\"applications are open\" OR \"applications open\" OR \"apply by\") (founders OR builders OR engineers OR undergrads OR students) min_faves:15 since:{since}"
+      },
+      {
+        "q": "(\"hacker house\" OR \"builder residency\" OR \"summer fellowship\") (apply OR applications) min_faves:10 since:{since}"
+      },
+      {
+        "q": "(internship OR intern) (\"DM me\" OR \"reply with\" OR \"email me\") (AI OR robotics OR research) (founding OR startup OR lab) min_faves:20 since:{since}"
+      },
+      {
+        "q": "(hackathon OR fellowship OR residency) (undergrad OR \"college students\" OR students) (deadline OR \"last chance\" OR \"closes\" OR \"due\") min_faves:8 since:{since}"
+      },
+      {
+        "q": "(robotics OR \"physical AI\" OR hardware) hackathon (apply OR register) min_faves:5 since:{since}"
+      },
+      {
+        "q": "(from:cerebral_valley OR from:HackIterate OR from:Robotics1stExam OR from:agihouse_org OR from:southpkcommons OR from:fdotinc OR from:HF0Residency OR from:zfellows OR from:MLHacks) since:{since}",
+        "hot": true
+      },
+      {
+        "q": "(from:OpenAIDevs OR from:AnthropicAI OR from:claudeai OR from:GoogleDeepMind OR from:ycombinator OR from:NVIDIAAIDev OR from:awsdevelopers OR from:hackwithtrees OR from:lahacks OR from:CalHacks) (hackathon OR fellowship OR students OR apply) since:{since}",
+        "hot": true
+      }
+    ],
+    "day": [
+      7,
+      24
+    ],
+    "hotHours": 1,
+    "restHours": 8
+  },
+  "quick": {
+    "_comment": "Short Claude checks of hot leads between the daily scouts.",
+    "perDay": 6,
+    "minHours": 2
   }
 }

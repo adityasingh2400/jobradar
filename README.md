@@ -78,7 +78,7 @@ Hackathons, fellowships, residencies and programs, ranked together with the best
 | `widget/` | the iPhone widget that reads `top.json` from the `opps` branch |
 
 ```bash
-mac/install-opps.sh                              # run every 3 hours
+mac/install-opps.sh                              # run every 10 minutes, each source at its own pace
 node radar/opps/run.mjs show                     # today's ranking
 node radar/opps/run.mjs done "TreeHacks"         # applied or not wanted: leave it out
 node radar/opps/run.mjs x-login                  # sign in to X, once

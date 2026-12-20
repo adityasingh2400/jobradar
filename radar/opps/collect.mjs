@@ -1,16 +1,18 @@
 // Collectors: each returns a list of public opportunities in one shape.
-//   { title, kind, org, url, start, end, city, mode, deadline, prize, note, src, hosts[], closed }
+//   { title, kind, org, url, start, end, city, mode, deadline, opened, prize, note, src, hosts[], closed }
+// `opened` is when one could first apply, as well as the source lets us tell; null when it does not.
 // Times are ms. Nothing here needs a login; a collector that fails is reported and the others go on.
 
 import * as http from '../lib/http.mjs';
-import { cleanUrl, prizeOf, highSchoolOnly, deadlineOf, isHack, isProgram, isNear, normName, DAY } from './lib.mjs';
+import { cleanUrl, prizeOf, highSchoolOnly, deadlineOf, isHack, isProgram, isNear, normName, pageState, DAY } from './lib.mjs';
+import { renderText, textOf } from './render.mjs';
 
 http.setHostLimit('api.lu.ma', 3);
 const ms = (s) => { const t = s ? Date.parse(s) : NaN; return Number.isFinite(t) ? t : null; };
 const docText = (n) => !n || typeof n !== 'object' ? '' : (n.text || '') + (n.content || []).map(docText).join('') + (/paragraph|heading|item/.test(n.type || '') ? '\n' : '');
 
 // ---------- Luma: where most event links shared on X and LinkedIn lead ----------
-function lumaItem(e, text = '') {
+function lumaItem(e, { text = '', made = 0 } = {}) {
   const v = e.event, g = v.geo_address_info || {};
   const online = v.location_type !== 'offline';
   return {
@@ -19,18 +21,25 @@ function lumaItem(e, text = '') {
     org: (e.calendar?.name && e.calendar.name !== 'Personal' ? e.calendar.name : e.hosts?.[0]?.name) || '',
     url: cleanUrl('https://luma.com/' + v.url), start: ms(v.start_at), end: ms(v.end_at),
     city: online ? '' : g.city_state || g.city || '', country: g.country_code || (online ? '' : '?'), mode: online ? 'online' : 'in person',
-    deadline: deadlineOf(text, Date.now()), prize: prizeOf(text), note: '', src: 'luma',
+    deadline: deadlineOf(text, Date.now()), opened: made || null, prize: prizeOf(text), note: '', src: 'luma',
     hosts: [e.calendar?.name, ...(e.hosts || []).map((h) => h.name)].filter((n) => n && n !== 'Personal'),
     hs: highSchoolOnly(v.name + '\n' + text), guests: e.guest_count || 0,
     closed: !!e.registration_availability && !/open|available|waitlist/i.test(e.registration_availability),
   };
 }
 
-export async function luma(cfg, { cache, links = [] }) {
+/** Luma does not say when a page went up, but its cover does: the upload date of the image. Stock covers say nothing. */
+async function coverDate(u) {
+  if (!u || /gallery|stock|event-defaults/i.test(u)) return 0;
+  try { return Date.parse((await fetch(u, { method: 'HEAD', signal: AbortSignal.timeout(8000) })).headers.get('last-modified')) || 0; } catch { return 0; }
+}
+
+/** `quick` asks only for hackathons near home and the big names: cheap enough for every half hour. */
+export async function luma(cfg, { cache, links = [], quick = false }) {
   const found = new Map();
   const jobs = [];
-  for (const [lat, lon] of cfg.geos) for (const q of cfg.lumaQueries) jobs.push([q, lat, lon]);
-  for (const c of cfg.companies) jobs.push([`${c} hackathon`, ...cfg.geos[0]]);
+  for (const [lat, lon] of quick ? [cfg.geos[0], cfg.geos[2]] : cfg.geos) for (const q of quick ? ['hackathon', 'fellowship'] : cfg.lumaQueries) jobs.push([q, lat, lon]);
+  for (const c of quick ? cfg.companies.slice(0, 18) : cfg.companies) jobs.push([`${c} hackathon`, ...cfg.geos[0]]);
   const res = await http.mapLimit(jobs, 4, ([q, lat, lon]) => http.json(`https://api.lu.ma/discover/get-paginated-events?query=${encodeURIComponent(q)}&pagination_limit=50&geo_latitude=${lat}&geo_longitude=${lon}`));
   const bad = res.filter((r) => !r.ok);
   if (bad.length > jobs.length / 2) throw new Error(`Luma search failing: ${bad[0].error.message}`);
@@ -45,15 +54,16 @@ export async function luma(cfg, { cache, links = [] }) {
   const extra = [...new Set(links.map(cleanUrl).filter((u) => /^https:\/\/luma\.com\/[\w-]{4,}$/.test(u || '')).map((u) => u.split('/').pop()))].filter((s) => !slugs.has(s));
   const look = async (slug) => {
     const hit = cache[slug];
-    if (hit && Date.now() - hit.at < 2 * DAY) return hit;
+    if (hit && Date.now() - hit.at < 2 * DAY) { if (hit.e && hit.made === undefined) hit.made = await coverDate(hit.e.event.cover_url); return hit; }
     const d = (await http.json(`https://api.lu.ma/url?url=${encodeURIComponent(slug)}`)).data;
     if (!d?.event) return (cache[slug] = { at: Date.now(), none: true });
-    return (cache[slug] = { at: Date.now(), text: docText(d.description_mirror).slice(0, 6000), e: { event: d.event, calendar: { name: d.calendar?.name }, hosts: (d.hosts || []).map((h) => ({ name: h.name })), guest_count: d.guest_count, registration_availability: d.registration_availability } });
+    const made = hit?.made ?? await coverDate(d.event.cover_url);
+    return (cache[slug] = { at: Date.now(), made, text: docText(d.description_mirror).slice(0, 6000), e: { event: d.event, calendar: { name: d.calendar?.name }, hosts: (d.hosts || []).map((h) => ({ name: h.name })), guest_count: d.guest_count, registration_availability: d.registration_availability } });
   };
   const seen = await http.mapLimit(extra.slice(0, 80), 3, look);
   keep = keep.concat(seen.filter((r) => r.ok && r.value.e?.event?.visibility === 'public' && (isHack(r.value.e.event.name) || isProgram(r.value.e.event.name))).map((r) => r.value.e));
   const full = await http.mapLimit(keep, 3, (e) => look(e.event.url));
-  return keep.map((e, i) => lumaItem(e, full[i].ok ? full[i].value.text || '' : ''));
+  return keep.map((e, i) => lumaItem(e, full[i].ok ? full[i].value : {}));
 }
 
 // ---------- MLH season ----------
@@ -71,11 +81,11 @@ export async function mlh(cfg) {
 }
 
 // ---------- Devpost ----------
-export async function devpost(cfg) {
+export async function devpost(cfg, { pages = 14 } = {}) {
   const out = [];
   for (const type of ['in-person', 'online']) {
-    for (let page = 1; page <= 14; page++) {
-      const d = await http.json(`https://devpost.com/api/hackathons?challenge_type[]=${type}&status[]=upcoming&status[]=open&page=${page}`);
+    for (let page = 1; page <= pages; page++) {
+      const d = await http.json(`https://devpost.com/api/hackathons?challenge_type[]=${type}&status[]=upcoming&status[]=open&order_by=recently-added&page=${page}`);
       for (const h of d.hackathons || []) {
         const dates = (h.submission_period_dates || '').match(/^(\w{3}) (\d+)(?:, (\d{4}))? - (?:(\w{3}) )?(\d+), (\d{4})$/);
         const end = dates ? Date.parse(`${dates[4] || dates[1]} ${dates[5]}, ${dates[6]} 23:59 PST`) : null;
@@ -108,22 +118,39 @@ export async function cerebralValley(cfg) {
   return out.filter((o) => o.url && (o.mode === 'online' || isNear(o.city, cfg.near)));
 }
 
-// ---------- flagship pages: notice when one changes ----------
-export async function watchPages(cfg, state) {
-  const changed = [], errors = [];
-  await http.mapLimit(cfg.watch.filter((w) => !w.nofetch), 6, async (w) => {
+// ---------- flagship pages: notice the moment one opens ----------
+const MIN = 60_000;
+const every = (w, old) => (old?.err ? Math.min(2 ** old.err, 12) * 60 : old?.render ? { S: 30, A: 60, B: 180 }[w.t] : { S: 20, A: 20, B: 60 }[w.t]) * MIN;
+
+async function readPage(w, old) {
+  if (!old?.render) {
+    const text = await http.text(w.u, { retries: 1, timeout: 20_000 }).then(textOf).catch((e) => { if (/HTTP 40[34]/.test(e.message)) throw e; return ''; });
+    if (text.length > 400) return { text, render: false };
+  }
+  return { text: await renderText(w.u), render: true };
+}
+
+/** Reads the pages that are due. `opened`: those that say "apply" now and did not before. `changed`: other news on them. */
+export async function watchPages(cfg, state, { now = Date.now(), read = readPage } = {}) {
+  const opened = [], changed = [], errors = [];
+  const due = cfg.watch.filter((w) => !w.nofetch && now - (state[w.n]?.at || 0) >= every(w, state[w.n]) - 2 * MIN);
+  await http.mapLimit(due, 4, async (w) => {
+    const old = state[w.n];
     try {
-      const raw = await http.text(w.u, { retries: 1, timeout: 20_000 });
-      const text = http.htmlText(raw.replace(/<(script|style|svg)[\s\S]*?<\/\1>/gi, ' '));
-      // only the sentences that matter, so a new sponsor logo is not a change
-      const lines = text.split(/(?<=[.!?])\s+|\s{2,}/).filter((s) => /appl(y|ication)|deadline|regist|open|close|20\d\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d/i.test(s)).map((s) => s.slice(0, 240));
+      let { text, render } = await read(w, old);
+      let st = pageState(text);
+      const known = old?.st && old.render === render, flipped = known && st === 'open' && old.st !== 'open' && !(old.openAt > now - 21 * DAY);
+      if (flipped) { ({ text } = await read(w, old)); st = pageState(text); } // read twice: half a page is not news
+      // only the sentences that matter, without running clocks, so a new sponsor logo is not a change
+      const lines = text.split(/(?<=[.!?])\s+|\s{2,}/).filter((s) => /appl(y|ication)|deadline|regist|open|close|20\d\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d/i.test(s)).map((s) => s.slice(0, 240).replace(/\b\d+\s*(d|h|m|s|days?|hours?|hrs?|min(ute)?s?|sec(ond)?s?)\b|\bY: \d+/gi, '').trim());
       const sig = [...new Set(lines)].sort().join('\n').slice(0, 4000);
-      const old = state[w.n];
-      if (!old || old.sig !== sig) changed.push({ name: w.n, url: w.u, text: lines.slice(0, 12).join(' ').slice(0, 900), first: !old });
-      state[w.n] = { sig, at: Date.now() };
-    } catch (e) { errors.push(`${w.n}: ${e.message.slice(0, 90)}`); }
+      const news = { name: w.n, url: w.apply || w.u, page: w.u, tier: w.t, text: lines.slice(0, 12).join(' ').slice(0, 900), at: now };
+      if (flipped && st === 'open') opened.push({ ...news, deadline: deadlineOf(text, now) });
+      else if (known && old.sig !== sig) changed.push(news);
+      state[w.n] = { sig, at: now, st, render, openAt: st === 'open' ? now : old?.openAt || 0 };
+    } catch (e) { state[w.n] = { ...old, at: now, err: (old?.err || 0) + 1 }; errors.push(`${w.n}: ${e.message.slice(0, 90)}`); }
   });
-  return { changed, errors };
+  return { opened, changed, errors, read: due.length };
 }
 
 export { normName };

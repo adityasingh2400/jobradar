@@ -61,7 +61,8 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Which big name runs it: looked for in the title and the hosts, not in the description ("judges from OpenAI"). */
 export function hostTier(strings, hosts) {
   // a venue is not a host: half of San Francisco's events are held at the AWS Builder Loft
-  const hay = strings.filter(Boolean).join(' | ').replace(/AWS (Builder )?(Gen ?AI )?Loft|GitHub HQ|Google (Cambridge|Community Space)/gi, ' ');
+  const hay = strings.filter(Boolean).join(' | ').replace(/["“”][^"“”]{2,24}["“”]/g, ' ') // nor is a name in quotes
+    .replace(/AWS (Builder )?(Gen ?AI )?Loft|GitHub HQ|Google (Cambridge|Community Space)/gi, ' ');
   for (const t of ['S', 'A']) {
     for (const n of hosts[t]) {
       const flags = /^(Meta|Apple|Figure|Modal|Neo|Notion|Cursor|Claude|Figma|Ramp|Scale AI|Iterate|Gemini|Exa|Cognition|Snap|Grok)$/.test(n) ? 'u' : 'iu';
@@ -74,3 +75,17 @@ export function hostTier(strings, hosts) {
 export const isNear = (city, near) => !!city && near.some((n) => city.toLowerCase().includes(n.toLowerCase()));
 export const isHack = (s = '') => /hack(?!er ?(news|house|space))|buildathon|datathon|build ?day|game ?jam|vibecod/i.test(s);
 export const isProgram = (s = '') => /fellow|residen(cy|t program)|accelerator|incubator|cohort|scholars?\b|grants?\b|startup school/i.test(s);
+
+// ---------- when did it open? ----------
+const OPEN = /\b(apply (now|here|today)|applications? (are |is )?(now )?(open|live)\b(?! (soon|in|on)\b)|now accepting|accepting applications|regist(er|ration) (is |are )?(now )?(open|now)\b(?! (soon|in|on)\b)|start (your )?application)/i;
+const SHUT = /\b(applications?|registration)( forms?)? (are |is |have |has )?(now |currently )?(closed|not (yet )?open|opens? (soon|in|on)|opening soon|coming soon)\b|\bnotify me\b|\bhacker interest form\b|\bcheck back\b/i;
+/** What a program's page says about applying: 'open', 'shut' or '?'. */
+export const pageState = (text = '') => (SHUT.test(text) ? 'shut' : OPEN.test(text) ? 'open' : '?');
+
+/** @OpenAIDevs, @cerebral_valley: an account that carries a big name. */
+const bigHandle = (by, hosts) => [...hosts.S, ...hosts.A].map((n) => n.toLowerCase().replace(/[^a-z0-9]/g, '')).some((n) => { const h = by.toLowerCase().replace(/_/g, ''); return h === n || (n.length >= 5 && h.startsWith(n)); });
+
+/** A post that announces something one can apply to now, from or about a name that counts. */
+export const announces = (p, hosts) => (isHack(p.text) || isProgram(p.text))
+  && (OPEN.test(p.text) || /\b(announcing|introducing|launching|we.re hosting|join us|apply|register)\b/i.test(p.text))
+  && (bigHandle(p.by || '', hosts) || !!hostTier([p.text], hosts));

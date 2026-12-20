@@ -1,4 +1,5 @@
 // Merge everything into one list, score it, and choose the few worth a glance.
+// What counts is when one can apply: how lately it opened, then how soon it closes. The day of the event counts for nothing.
 
 import { normName, cleanUrl, hostTier, isNear, DAY } from './lib.mjs';
 
@@ -22,6 +23,7 @@ export function merge(lists, cfg, now = Date.now()) {
     const twin = byUrl.get(url) || (byName.get(name) || []).find((p) => !day || !p.start || Math.abs(Math.round(p.start / DAY) - day) <= 2);
     if (twin) {
       for (const k of ['start', 'end', 'city', 'country', 'mode', 'deadline', 'org', 'note', 'tier', 'by']) if (!twin[k] && o[k]) twin[k] = o[k];
+      if (o.opened) twin.opened = Math.min(twin.opened || Infinity, o.opened);
       twin.prize = Math.max(twin.prize || 0, o.prize || 0);
       twin.hosts = [...new Set([...(twin.hosts || []), ...(o.hosts || [])])];
       twin.srcs = [...new Set([...twin.srcs, o.src])];
@@ -41,10 +43,10 @@ export function merge(lists, cfg, now = Date.now()) {
 
 export const alive = (o, now = Date.now()) => !o.closed && !o.hs
   && !(o.deadline && o.deadline < now) && !(o.start && o.start < now && o.kind !== 'internship')
-  && (o.deadline || o.start || o.rolling || o.kind === 'internship');
+  && (o.deadline || o.start || o.rolling || o.kind === 'internship' || o.opened > now - 21 * DAY);
 
 export function score(o, cfg, now = Date.now()) {
-  if (o.kind === 'internship') return o.base + soon(o.deadline, now);
+  if (o.kind === 'internship') { o.t = o.t || ''; return o.base + fresh(o.opened, now) + soon(o.deadline, now); }
   let s = { hackathon: 30, fellowship: 40, residency: 40, program: 36, competition: 34, grant: 34 }[o.kind] ?? 18;
   const host = hostTier([o.title, o.org, o.by, ...(o.hosts || [])], cfg.hosts);
   const tiers = [o.watch?.t, o.tier, host?.tier].filter(Boolean).sort((a, b) => TIER_PTS[b] - TIER_PTS[a]);
@@ -60,15 +62,25 @@ export function score(o, cfg, now = Date.now()) {
   if (/\bAI\b|agent|robot|LLM|machine learning/i.test(o.title)) s += 4;
   if (o.srcs?.includes('scout')) s += 4;
   if (o.rolling && !o.deadline) s -= 12; // always there, so never urgent
-  if (/meetup|series|monthly|weekly|info session|workshop/i.test(o.title)) s -= 14;
-  return s + soon(o.deadline || (o.start ? o.start - 3 * DAY : null), now, !o.deadline);
+  if (/meetup|series|monthly|weekly|info session|workshop|\blearn (how )?to\b|\blab\b|social|mixer|demo (day|night)/i.test(o.title)) s -= 14;
+  if (!o.rolling && !(o.deadline && o.deadline < now + 30 * DAY) && !(o.opened > now - 14 * DAY)) s -= 14; // open for a while, nothing pressing
+  // Being early pays most where many apply, so an unknown host gets less of it.
+  const full = tiers[0] === 'S' || tiers[0] === 'A' || o.prize >= 25_000;
+  const news = fresh(o.opened, now) || (o.found > now - DAY ? 8 : 0);
+  return Math.round(s + news * (full ? 1 : 0.4) + soon(o.deadline, now));
 }
 
-function soon(t, now, guess = false) {
+/** Just opened is worth the most: applying on the first day is the edge. */
+export function fresh(t, now) {
+  if (!t) return 0;
+  const h = (now - t) / 3_600_000;
+  return h <= 8 ? 34 : h <= 24 ? 28 : h <= 72 ? 18 : h <= 168 ? 9 : h <= 336 ? 3 : 0;
+}
+
+function soon(t, now) {
   if (!t) return 0;
   const d = (t - now) / DAY;
-  const p = d < 0 ? 0 : d <= 3 ? 14 : d <= 7 ? 12 : d <= 14 ? 9 : d <= 30 ? 5 : d <= 60 ? 1 : -4;
-  return guess ? Math.round(p / 2) : p;
+  return d < 0 ? 0 : d <= 1.5 ? 28 : d <= 3 ? 14 : d <= 7 ? 10 : d <= 14 ? 5 : 0;
 }
 
 /** The best open internships out of the job radar's own data. `skip(job)` hides what is already handled. */
@@ -82,10 +94,10 @@ export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
     if (age > 21) continue;
     const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = near || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
     if ((j.l || []).length && !where) continue;
-    const base = (j.tr === 'S' ? 58 : 42) + (near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (age <= 1 ? 14 : age <= 3 ? 10 : age <= 7 ? 5 : 0) + (/software|machine learning|\bML\b|research (eng|sci|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics/i.test(j.t) ? 8 : -6);
-    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', posted: at, base, t: j.tr, srcs: ['radar'], prize: 0 });
+    const base = (j.tr === 'S' ? 58 : 42) + (near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (/software|machine learning|\bML\b|research (eng|sci|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics/i.test(j.t) ? 8 : -6);
+    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: at, base, t: j.tr, srcs: ['radar'], prize: 0 });
   }
-  out.sort((a, b) => b.base - a.base || b.posted - a.posted);
+  out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || b.opened - a.opened);
   return out.filter((o) => { const n = (perCo.get(o.org) || 0) + 1; perCo.set(o.org, n); return n <= 2; }).slice(0, 30);
 }
 
