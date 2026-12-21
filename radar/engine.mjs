@@ -149,7 +149,28 @@ export class Engine {
     delete h.err; delete h.errAt; delete h.code;
     if (result.etag) h.etag = result.etag;
     if (result.ms != null) h.ms = result.ms;
-    if (result.notModified) return out;
+    if (result.notModified) {
+      // "Unchanged" from a board whose losses we are holding is that same answer once more, so it
+      // counts toward confirming them. (Before this, a board that emptied and then only ever answered
+      // 304 kept its vanished postings open, and its "fewer postings" alert, forever.)
+      if (h.suspect && h.suspectAt) {
+        const gone = [];
+        for (const id of this.byInst.get(key) || []) {
+          const se = this.jobs.get(id)?.src?.[adapter.id];
+          // The held poll was a full answer, so everything it still listed was stamped ls = suspectAt.
+          if (se && se.i === key && se.o === 1 && se.c && (se.ls || 0) < h.suspectAt) gone.push(se);
+        }
+        if (h.suspect < 2) {
+          h.suspect++;
+          out.suspect = gone.length;
+        } else {
+          delete h.suspect; delete h.suspectAt;
+          for (const se of gone) { se.o = 0; se.ca = at; out.closed++; }
+          if (gone.length) this.changed = true;
+        }
+      }
+      return out;
+    }
     h.n = result.items.length;
     h.rv = RULES_VERSION;
 

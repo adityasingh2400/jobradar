@@ -198,7 +198,7 @@ function sourceSummary(tasks) {
 let journal = []; // [task, result, at] since last successful publish
 
 /** Per elite company: which direct feeds cover it, are they healthy, and what's open. */
-function eliteSummary(tasks) {
+function eliteSummary(tasks, outages = platformOutages(tasks)) {
   const now = Date.now();
   const openBy = new Map();
   for (const j of engine.jobs.values()) {
@@ -225,27 +225,66 @@ function eliteSummary(tasks) {
     const k = normCompany(name);
     if (seen.has(k)) continue;
     seen.add(k);
-    const ts = instBy.get(k) || [];
+    // A company that moved its hiring to a parent (Cursor and xAI to SpaceX) is covered by the parent's board.
+    const parent = MOVED.get(k);
+    const ts = [...(instBy.get(k) || []), ...((parent && instBy.get(parent)) || [])];
     const open = openBy.get(k);
     if (!ts.length && !open) continue;
-    // A board that answers "gone" (404/410/422) and has never worked is a stale link, not an outage.
-    const gone = (h) => h.fails && [404, 410, 422].includes(h.code) && (!h.ok || now - h.ok > 3 * 24 * HOUR);
+    // A board that answers "gone" (404/410/422) and has never worked is a stale link, not an outage;
+    // so is the old board of a company that moved.
+    const gone = (h) => h.fails && [404, 410, 422].includes(h.code) && (parent || !h.ok || now - h.ok > 3 * 24 * HOUR);
     const feeds = ts.filter((t) => !gone(engine.inst[t.key] || {})).map((t) => {
       const h = engine.inst[t.key] || {};
       const fresh = h.ok && now - h.ok < Math.max(4 * t.interval * 1000, 20 * MIN);
-      return { key: t.key, src: t.a.id, label: t.a.label, ok: h.ok || 0, fails: h.fails || 0, n: h.n ?? null, err: h.err || '', healthy: Boolean(fresh && !h.fails) };
+      const f = { key: t.key, src: t.a.id, label: t.a.label, ok: h.ok || 0, fails: h.fails || 0, n: h.n ?? null, err: h.err || '', healthy: Boolean(fresh && !h.fails) };
+      if (!f.healthy && outages.has(t.a.id)) f.outage = true;
+      return f;
     });
-    const directFeeds = feeds.filter((f) => !f.src.startsWith('linkedin'));
+    // A feed whose whole platform is down is the vendor's outage, reported once in the alerts, not this company's.
+    const directFeeds = feeds.filter((f) => !f.src.startsWith('linkedin') && !f.outage);
     const live = directFeeds.filter((f) => f.healthy).length;
-    const state = !directFeeds.length ? 'aggregators' : live === directFeeds.length ? 'ok' : live ? 'degraded' : 'down';
+    const state = !directFeeds.length ? (feeds.some((f) => f.outage) ? 'outage' : 'aggregators')
+      : live === directFeeds.length ? 'ok' : live ? 'degraded' : 'down';
     out.push({ name, state, open: open?.n || 0, sources: [...(open?.srcs || [])].sort(), feeds });
   }
   return out;
 }
 
-function alertsFrom(tasks, elite) {
+// Companies whose hiring moved to a parent's board: config/tiers.json "_moved": { "Child": "Parent" }.
+const MOVED = new Map(Object.entries(TIERS._moved || {}).map(([c, p]) => [normCompany(c), normCompany(p)]));
+
+/**
+ * Platforms on which every board is failing at once: that is the vendor down (iCIMS and Jibe from
+ * 2026-12-17, DNS for their career sites gone), not each company's feed. id -> { label, n, failing, lastOk }.
+ */
+function platformOutages(tasks) {
+  const now = Date.now();
+  const by = new Map();
+  for (const t of tasks) {
+    if (t.a.kind !== 'platform') continue;
+    const h = engine.inst[t.key];
+    if (isDead(h, now)) continue;
+    const s = by.get(t.a.id) || { label: t.a.label, n: 0, failing: 0, recent: 0, lastOk: 0 };
+    s.n++;
+    if (h?.fails) s.failing++;
+    else if (h?.ok && now - h.ok < HOUR) s.recent++;
+    s.lastOk = Math.max(s.lastOk, h?.ok || 0);
+    by.set(t.a.id, s);
+  }
+  const out = new Map();
+  for (const [id, s] of by) if (s.n >= 20 && !s.recent && s.failing >= 0.9 * s.n && now - s.lastOk > HOUR) out.set(id, s);
+  return out;
+}
+
+const ptTime = (ms) => new Date(ms).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+function alertsFrom(tasks, elite, outages = platformOutages(tasks)) {
   const now = Date.now();
   const alerts = [];
+  for (const [id, s] of outages) {
+    const hit = elite.filter((e) => e.feeds.some((f) => f.outage && f.src === id)).map((e) => e.name);
+    alerts.push({ level: 'warn', text: `${s.label} is down for every company${s.lastOk ? ` since ${ptTime(s.lastOk)} PT` : ''} (${s.failing} of ${s.n} boards failing): a vendor outage, nothing to fix on our side${hit.length ? `. ${hit.join(', ')} covered by aggregators meanwhile` : ''}` });
+  }
   for (const e of elite) {
     if (e.state !== 'down') continue;
     const worst = e.feeds.find((f) => !f.healthy && !f.src.startsWith('linkedin'));
@@ -266,8 +305,9 @@ function alertsFrom(tasks, elite) {
 async function publish(tasks, runnerInfo, message) {
   for (let attempt = 0; attempt < 5; attempt++) {
     engine.pruneInstances(new Set(tasks.map((t) => t.key)));
-    const elite = eliteSummary(tasks);
-    const files = engine.serialize({ runner, runnerInfo, sources: sourceSummary(tasks), elite, alerts: alertsFrom(tasks, elite) });
+    const outages = platformOutages(tasks);
+    const elite = eliteSummary(tasks, outages);
+    const files = engine.serialize({ runner, runnerInfo, sources: sourceSummary(tasks), elite, alerts: alertsFrom(tasks, elite, outages) });
     if (DRY) { log(`dry run: would publish (${(files['jobs.json'].length / 1e6).toFixed(2)} MB jobs)`); return { ok: true }; }
     const r = store.publish(files, message);
     if (r.ok) { journal = []; engine.changed = false; return r; }

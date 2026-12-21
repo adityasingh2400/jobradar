@@ -793,8 +793,8 @@ function renderSettings() {
       <div class="panel span-12"><h3>Elite companies <span class="muted" style="font-weight:400">— direct feeds, open internships, and every source that confirms them</span></h3>
         ${(h?.alerts || []).length ? `<ul class="alert-list">${h.alerts.map((a) => `<li class="${esc(a.level)}">${a.level === 'warn' ? '⚠' : 'ℹ'} ${esc(a.text)}</li>`).join('')}</ul>` : ''}
         <div class="table-wrap"><table class="tbl"><thead><tr><th>Company</th><th>Direct feed</th><th class="num">Open interns</th><th>Confirmed by</th><th>Last direct success</th></tr></thead><tbody>${(h?.elite || []).map((e) => {
-          const cls = { ok: 'good', degraded: 'warn', down: 'bad', aggregators: 'idle' }[e.state];
-          const label = { ok: 'healthy', degraded: 'partly failing', down: 'failing', aggregators: 'aggregators only' }[e.state];
+          const cls = { ok: 'good', degraded: 'warn', down: 'bad', aggregators: 'idle', outage: 'idle' }[e.state];
+          const label = { ok: 'healthy', degraded: 'partly failing', down: 'failing', aggregators: 'aggregators only', outage: 'vendor outage' }[e.state];
           const last = Math.max(0, ...e.feeds.map((f) => f.ok || 0));
           return `<tr><td><b>${esc(e.name)}</b></td><td><span class="pill ${cls}" title="${esc(e.feeds.map((f) => `${f.label}: ${f.healthy ? 'ok' : f.err || 'stale'}`).join('\n'))}"><i></i>${label}</span> <span class="muted">${esc([...new Set(e.feeds.map((f) => f.label))].join(', '))}</span></td><td class="num">${e.open}</td><td class="muted">${esc(e.sources.map(srcLabel).join(', '))}</td><td>${last ? agoText(last) : '—'}</td></tr>`;
         }).join('') || '<tr><td colspan="5" class="muted">Loading…</td></tr>'}</tbody></table></div>

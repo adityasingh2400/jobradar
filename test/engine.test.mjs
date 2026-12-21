@@ -106,4 +106,27 @@ const files = e.serialize({ runner: 'test' });
 const e2 = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
 e2.load(JSON.parse(files['jobs.json']), JSON.parse(files['health.json']), JSON.parse(files['instances.json']));
 assert.equal(e2.jobs.size, e.jobs.size);
+
+// 11. a board that empties and then only answers 304 "unchanged" still confirms its closures
+//     (Akuna's second board, 2026-12: emptied on 12-09, held as suspect, then 304 forever with 5 jobs stuck open)
+const ak = { key: 'gh:akuna', company: 'Akuna' };
+const akJobs = Array.from({ length: 12 }, (_, i) => job(70 + i, `Quant Intern ${i}`));
+tick(2); poll(A, ak, akJobs);
+tick(2); r = poll(A, ak, [akJobs[11]]); // eleven gone at once, one still listed: held
+assert.equal(r.closed, 0); assert.ok(r.suspect);
+const notModified = (eng) => eng.applyPoll(A, ak, { notModified: true, etag: 'W/"same"' }, now);
+tick(2); r = notModified(e);
+assert.equal(r.closed, 0, 'second identical answer, as a 304, is still held');
+// survives a reload, as on the real runner between publishes
+const f2 = e.serialize({ runner: 'test' });
+const e3 = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
+e3.load(JSON.parse(f2['jobs.json']), JSON.parse(f2['health.json']), JSON.parse(f2['instances.json']));
+tick(2); r = notModified(e3);
+assert.equal(r.closed, 11, 'third identical answer, as a 304, is believed');
+assert.equal(e3.status(e3.jobs.get('gh:70')).st, 'closed');
+assert.equal(e3.status(e3.jobs.get('gh:81')).st, 'open', 'the posting the board still lists stays open');
+assert.equal(e3.inst['gh:akuna'].suspect, undefined, 'alert clears');
+tick(2); r = notModified(e3);
+assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
+
 console.log(`engine tests passed (${e.jobs.size} jobs)`);

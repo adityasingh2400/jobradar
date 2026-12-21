@@ -57,6 +57,54 @@ function limiterKey(host) {
 const cooldownUntil = new Map();
 const LONG_RETRY_AFTER_S = 60;
 
+// Adaptive pacing per limiter key (a host, or a whole Workday cluster). A bare 429 means "slower",
+// not "stop": it pauses the key briefly and widens the gap between requests, and successes narrow it
+// again, so the request rate settles just under what the host tolerates instead of hammering it with
+// retries. (2026-12-20: 1,355 of 1,675 Workday boards were answering 429 because every board kept its
+// own schedule and retried at once.) Waits up to PACE_MAX_WAIT_MS; longer pauses fail fast locally.
+const PACE_MAX_WAIT_MS = 90_000;
+const PACE_PAUSE_MS = 10_000;
+const PACE_ESCALATE_WITHIN_MS = 60_000; // a 429 this soon after a pause ends means the pause was too short
+const PACE_PAUSE_MAX_MS = 10 * 60_000;
+const PACE_GAP_MIN_MS = 250;
+const PACE_GAP_MAX_MS = 5_000;
+const pacing = new Map(); // key -> { gap, next, pauseUntil, strikes, strikeAt }
+
+export function paceState(key) { return pacing.get(key) || null; }
+export function resetPacing() { pacing.clear(); }
+
+async function waitTurn(key, url) {
+  const p = pacing.get(key);
+  if (!p) return;
+  const now = Date.now();
+  const at = Math.max(p.next, p.pauseUntil);
+  if (at - now > PACE_MAX_WAIT_MS) {
+    throw new HttpError(429, url, `rate-limited; pacing this host for ${Math.round((at - now) / 1000)} more s`);
+  }
+  p.next = Math.max(now, at) + p.gap; // reserve the slot before sleeping, so waiters queue in order
+  if (at > now) await sleep(at - now);
+}
+
+/** A 429 from a request started at `startedAt`. Requests already in flight before the last strike don't escalate it. */
+export function paceRateLimited(key, startedAt = Date.now()) {
+  let p = pacing.get(key);
+  if (!p) pacing.set(key, (p = { gap: 0, next: 0, pauseUntil: 0, strikes: 0, strikeAt: 0 }));
+  if (startedAt < p.strikeAt) return;
+  // Escalate only while the host is still angry right after a pause; a 429 after a clean stretch starts over.
+  if (Date.now() - p.pauseUntil > PACE_ESCALATE_WITHIN_MS) p.strikes = 0;
+  p.strikes++;
+  p.strikeAt = Date.now();
+  p.gap = Math.min(Math.max(p.gap * 2, PACE_GAP_MIN_MS), PACE_GAP_MAX_MS);
+  p.pauseUntil = Math.max(p.pauseUntil, p.strikeAt + Math.min(PACE_PAUSE_MS * 2 ** (p.strikes - 1), PACE_PAUSE_MAX_MS));
+}
+
+export function paceOk(key) {
+  const p = pacing.get(key);
+  if (!p) return;
+  p.gap *= 0.99; // speed back up slowly: about 70 clean answers to halve the gap
+  if (p.gap < 20 && Date.now() - p.pauseUntil > PACE_ESCALATE_WITHIN_MS) pacing.delete(key);
+}
+
 export class HttpError extends Error {
   constructor(status, url, body = '') {
     super(`HTTP ${status} ${url}`);
@@ -110,11 +158,14 @@ export async function request(url, opts = {}) {
         }
         if (etag) h['if-none-match'] = etag;
 
+        try { await waitTurn(key, url); } catch (e) { retryable = false; throw e; }
+        const startedAt = Date.now();
         stats.requests++; hstat.requests++;
         const res = await fetch(url, { method, headers: h, body: b, signal: AbortSignal.timeout(timeout), redirect: 'follow' });
 
         if (res.status === 304) {
           stats.notModified++; hstat.notModified++;
+          paceOk(key);
           return { status: 304, notModified: true, etag, headers: res.headers, url: res.url };
         }
         if (res.status === 429 || res.status >= 500) {
@@ -125,6 +176,11 @@ export async function request(url, opts = {}) {
             retryable = false;
             throw new HttpError(429, url, `rate-limited; cooling down ${Math.round(ra / 60)} min`);
           }
+          if (res.status === 429) {
+            // Slow the whole key down; the retry below then waits its turn instead of firing in 1-8 s.
+            paceRateLimited(key, startedAt);
+            if (attempt < retries) continue;
+          }
           if (attempt < retries) { await sleep(backoffMs(attempt, res.headers.get('retry-after'))); continue; }
           retryable = false;
           throw new HttpError(res.status, url, txt);
@@ -133,6 +189,7 @@ export async function request(url, opts = {}) {
           retryable = false;
           throw new HttpError(res.status, url, await res.text().catch(() => ''));
         }
+        paceOk(key);
         const text = await res.text();
         stats.bytes += text.length;
         let data = text;

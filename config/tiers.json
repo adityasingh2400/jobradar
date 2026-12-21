@@ -1,5 +1,7 @@
 {
   "_comment": "Company tiers shown as badges and used to prioritize polling. Edit freely; names are matched case/punctuation-insensitively.",
+  "_moved_comment": "Companies whose hiring moved to a parent's job board: the parent's feeds count for the child's health, and the child's old board no longer counts as an outage.",
+  "_moved": { "Cursor": "SpaceX", "Anysphere": "SpaceX", "xAI": "SpaceX" },
   "S": [
     "OpenAI", "Anthropic", "Google", "Google DeepMind", "DeepMind", "Meta", "Apple", "Microsoft", "Amazon", "Amazon Web Services", "NVIDIA", "Netflix",
     "Jane Street", "Citadel", "Citadel Securities", "Hudson River Trading", "Two Sigma", "Jump Trading", "D. E. Shaw", "DE Shaw", "D.E. Shaw", "Optiver", "IMC Trading", "IMC",

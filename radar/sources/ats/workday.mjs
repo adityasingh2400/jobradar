@@ -105,7 +105,12 @@ export default {
       }
     };
     await run('intern', 6);
-    await run('co-op', 1);
+    // The co-op search was a second request on every poll of all ~1,700 boards. Co-op postings are rare,
+    // so outside tier S it runs at most every 20 minutes (partial results never close anything).
+    if (inst.tier === 'S' || Date.now() - (inst.coopAt || 0) >= 20 * 60_000) {
+      await run('co-op', 1);
+      inst.coopAt = Date.now();
+    }
     return { complete: false, items: [...items.values()] };
   },
 };
