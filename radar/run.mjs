@@ -67,6 +67,11 @@ const MIN = 60_000;
 const HOUR = 3_600_000;
 // Elite companies are polled much more often than the long tail.
 const ELITE_INTERVAL = { gh: 60, lever: 60, ashby: 60 };
+// No board below tier S is polled more often than every 3 minutes: checking a long-tail board every
+// 90 s instead of 180 s finds almost nothing sooner, and ~2,000 Greenhouse/Ashby/Lever boards were on 90 s.
+// The floor took scheduled polls from ~21 to ~15 a second (2026-12-20).
+// Aggregators are exempt (one feed covers thousands of companies, and most answers are a cheap 304).
+const MIN_INTERVAL_S = 180;
 const TIERS = JSON.parse(readFileSync(join(ROOT, 'config/tiers.json'), 'utf8'));
 
 function buildTasks(watch) {
@@ -82,6 +87,7 @@ function buildTasks(watch) {
       const eliteIv = ELITE_INTERVAL[a.id] ?? 180;
       if (tier === 'S') interval = Math.min(interval, eliteIv);
       else if (tier === 'A') interval = Math.min(interval, eliteIv * 2);
+      if (tier !== 'S' && a.group !== 'aggregator') interval = Math.max(interval, MIN_INTERVAL_S);
       const rank = a.group === 'aggregator' || tier === 'S' ? 0 : a.kind === 'company' || tier === 'A' ? 1 : hot ? 2 : 3;
       tasks.push({ a, inst, key: inst.key, interval, rank, tier });
     }
