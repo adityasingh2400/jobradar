@@ -33,6 +33,14 @@ const DRY = flag('dry');
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** True when a Mac laptop is running on its battery (pmset reports "Now drawing from 'Battery Power'"). */
+function onBattery() {
+  if (process.platform !== 'darwin') return false;
+  try {
+    return /'Battery Power'/.test(execFileSync('pmset', ['-g', 'batt'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }));
+  } catch { return false; }
+}
+
 function codeVersion() {
   try { return execFileSync('git', ['-C', ROOT, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return 'dev'; }
 }
@@ -316,7 +324,8 @@ async function once() {
   store.pull();
   loadFromStore();
   const macAt = engine.runners?.mac?.at || 0;
-  if (runner === 'actions' && !flag('force') && Date.now() - macAt < cfg.macFreshMinutes * 60_000) {
+  // A Mac that paused itself (on battery) is not covering anything, however fresh its last publish.
+  if (runner === 'actions' && !flag('force') && !engine.runners?.mac?.paused && Date.now() - macAt < cfg.macFreshMinutes * 60_000) {
     log(`Mac runner is live (last publish ${Math.round((Date.now() - macAt) / 1000)}s ago); skipping this sweep.`);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'skipped=true\n');
     return;
@@ -355,6 +364,11 @@ async function daemon() {
   let lastUpdateCheck = Date.now();
   let lastWatchCheck = Date.now();
   let publishing = false;
+  // On battery the laptop stops polling (thousands of HTTPS requests a minute) and GitHub Actions
+  // sweeps everything instead; polling resumes by itself on the charger. config mac.pauseOnBattery: false to opt out.
+  const pauseOnBattery = cfg.mac.pauseOnBattery !== false;
+  let paused = false;
+  let lastPowerCheck = 0;
   log(`daemon (${runner}) watching ${tasks.length} instances across ${new Set(tasks.map((t) => t.a.id)).size} sources`);
 
   // Launch work the moment a slot frees up (not on a timer), round-robin across sources,
@@ -365,7 +379,7 @@ async function daemon() {
     pumpQueued = true;
     setImmediate(() => {
       pumpQueued = false;
-      if (inflight.size >= conc) return;
+      if (paused || inflight.size >= conc) return;
       const now = Date.now();
       const due = tasks.filter((t) => !inflight.has(t.key) && dueAt(t) <= now);
       if (!due.length) return;
@@ -408,7 +422,7 @@ async function daemon() {
         const w = store.read('watchlist.json');
         if (w && w.generatedAt !== watch?.generatedAt) { watch = w; tasks = buildTasks(watch); log(`watchlist reloaded: ${tasks.length} instances`); }
       }
-      const info = { host: hostname(), version: codeVersion(), ...stats, requests: http.stats.requests, notModified: http.stats.notModified, inflight: inflight.size };
+      const info = { host: hostname(), version: codeVersion(), ...stats, requests: http.stats.requests, notModified: http.stats.notModified, inflight: inflight.size, paused };
       const r = await publish(tasks, info, `mac: +${stats.added} new total, ${stats.polls} polls`);
       lastPublish = Date.now();
       if (!r.noop) log(`published ${String(r.sha || '').slice(0, 7)} · ${engine.jobs.size} jobs · ${stats.polls} polls · ${stats.added} new since start`);
@@ -425,9 +439,28 @@ async function daemon() {
     if (now - lastTick > 120_000) log(`woke up after ${Math.round((now - lastTick) / 1000)}s pause (sleep?)`);
     lastTick = now;
 
+    if (pauseOnBattery && now - lastPowerCheck > 30_000) {
+      lastPowerCheck = now;
+      const battery = onBattery();
+      if (battery !== paused) {
+        paused = battery;
+        log(paused ? 'on battery: polling paused, GitHub Actions covers until the charger is back' : 'on AC power: polling resumed');
+        // Pausing: publish paused=true so Actions takes over at once. Resuming: pull what Actions
+        // polled in the meantime first, so those boards aren't all due again.
+        if (!publishing) await doPublish();
+      }
+    }
+
+    const sincePub = Date.now() - lastPublish;
+    if (paused) {
+      // Save results of polls that were in flight at the pause; no heartbeats while paused.
+      if (!publishing && journal.length && !inflight.size && sincePub > (cfg.mac.publishEverySeconds || 45) * 1000) await doPublish();
+      await sleep(5000);
+      continue;
+    }
+
     pump();
 
-    const sincePub = now - lastPublish;
     if (!publishing && ((engine.changed && sincePub > (cfg.mac.publishEverySeconds || 45) * 1000) || sincePub > (cfg.mac.heartbeatEverySeconds || 180) * 1000)) {
       await doPublish();
     }
