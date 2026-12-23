@@ -18,15 +18,33 @@ async function version() {
   try { return await (await fetch(`http://127.0.0.1:${PORT}/json/version`, { signal: AbortSignal.timeout(2000) })).json(); } catch { return null; }
 }
 
+/** At least one ordinary page is open. */
+async function usable() {
+  try { return (await (await fetch(`http://127.0.0.1:${PORT}/json/list`, { signal: AbortSignal.timeout(3000) })).json()).some((t) => t.type === 'page' && !/^chrome:\/\/newtab/.test(t.url)); } catch { return false; }
+}
+
+async function quit(v) {
+  await new Promise((done) => {
+    const ws = new WebSocket(v.webSocketDebuggerUrl), t = setTimeout(done, 5000);
+    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+    ws.onclose = ws.onerror = () => { clearTimeout(t); done(); };
+  });
+  for (let i = 0; i < 40 && (await version()); i++) await sleep(250);
+  if (await version()) throw new Error('the X browser has no window and did not quit');
+}
+
 class Browser {
   static async open({ show = false, url = 'about:blank' } = {}) {
     let v = await version();
+    // Chrome stays alive after its last window is closed, and then refuses every request ("Browser context management is
+    // not supported"). A lone new-tab page does the same. Quit it and start again in the background.
+    if (v && !(await usable())) { await quit(v); v = null; }
     if (!v) {
       mkdirSync(PROFILE, { recursive: true });
       const args = [`--user-data-dir=${PROFILE}`, `--remote-debugging-port=${PORT}`, '--no-first-run', '--no-default-browser-check',
         '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', url];
-      // -g keeps it in the background, so it never takes the keyboard away
-      spawn('/usr/bin/open', [...(show ? [] : ['-g']), '-n', '-a', 'Google Chrome', '--args', ...args], { stdio: 'ignore', detached: true }).unref();
+      // -g keeps it in the background and -j hidden, so it never takes the keyboard away
+      spawn('/usr/bin/open', [...(show ? [] : ['-g', '-j']), '-n', '-a', 'Google Chrome', '--args', ...args], { stdio: 'ignore', detached: true }).unref();
       for (let i = 0; i < 40 && !v; i++) { await sleep(500); v = await version(); }
       if (!v) throw new Error('the X browser did not start');
     }

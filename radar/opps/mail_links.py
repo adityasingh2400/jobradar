@@ -10,6 +10,35 @@ except ImportError:
     print("[]"); sys.exit(0)
 HOSTS = re.compile(r"https?://(?:www\.)?(?:luma\.com|lu\.ma|[\w-]+\.devpost\.com|partiful\.com/e|cerebralvalley\.ai/e|ethglobal\.com/events)/?[\w./-]{3,}", re.I)
 days = sys.argv[1] if len(sys.argv) > 1 else "3"
+
+def campus():
+    """Programs the CS department forwards to its undergraduate list: subject and first outside link, nothing else.
+    Only that public list is read, by its sender address."""
+    skip = re.compile(r"(ucsb\.edu|google\.com/(?:a|d/(?:forum|msgid|optout))|groups\.google|mailto:|unsubscribe|zoom\.us|linkedin\.com|instagram|facebook|twitter|//x\.com|w3\.org|\.(?:png|jpe?g|gif)\b)", re.I)
+    want = re.compile(r"fellow|scholar|research|hackathon|hacks|residen|program|REU|opportunit|campus lead|applications?", re.I)
+    a = M.Account.get("ucsb", dict(M.resolve("both"))["ucsb"])
+    ids = [m["id"] for m in a.api(M.GMAIL + "/messages", {"q": "from:cs-undergrad@ucsb.edu newer_than:%sd" % days, "maxResults": 40}).get("messages") or []]
+    found = []
+    for m in a.batch_get(["/messages/%s?format=full" % i for i in ids]) if ids else []:
+        head = {h["name"].lower(): h["value"] for h in (m.get("payload") or {}).get("headers") or []}
+        name = re.sub(r"^\s*(\[[^\]]*\]\s*|(fwd?|re):\s*)+", "", head.get("subject", ""), flags=re.I).strip()
+        if not want.search(name):
+            continue
+        text = " ".join(M._part_text(a, m["id"], p) for p in M._walk(m.get("payload") or {}) if p.get("mimeType") == "text/plain" and not p.get("filename"))
+        links = [u.rstrip(".,)>*_") for u in re.findall(r"https?://[^\s<>\"']+", text)]
+        links = [re.sub(r"^https://urldefense\.com/v3/__(.+?)__;.*$", r"\1", u) for u in links]  # the university's mail filter
+        links = [u for u in links if not skip.search(u)]
+        links.sort(key=lambda u: urllib.parse.urlparse(u).path in ("", "/"))  # a program's own page before a home page
+        found.append({"id": m["id"], "name": name[:90], "url": links[0] if links else "", "at": int(m.get("internalDate") or 0)})
+    print(json.dumps(found))
+
+if "--campus" in sys.argv:
+    try:
+        campus()
+    except (M.MailError, KeyError) as e:
+        print("campus list: %s" % e, file=sys.stderr); sys.exit(1)
+    sys.exit(0)
+
 Q = ('newer_than:%sd (hackathon OR buildathon OR fellowship OR residency OR "applications open" OR "apply by" OR from:luma-mail.com '
      'OR from:devpost.com OR from:mlh.io OR from:partiful.com) -in:sent' % days)
 out = set()

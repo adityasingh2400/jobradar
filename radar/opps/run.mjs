@@ -56,6 +56,14 @@ function radarJobs() {
 async function collect(all = true) {
   const status = {}, cache = load('luma.json', {}), jobs = [];
   if (all || due('mail', 1)) try { const m = JSON.parse(run('/usr/bin/python3', [join(ROOT, 'radar/opps/mail_links.py'), '4'])); status.mail = m.length; save('mail-links.json', m); } catch (e) { status.mail = 'failed: ' + e.message.slice(0, 80); }
+  // Programs the CS department forwards to its undergraduates: each one is looked at once, by the next quick check.
+  if (all || due('campus', 3)) try {
+    const list = JSON.parse(run('/usr/bin/python3', [join(ROOT, 'radar/opps/mail_links.py'), '21', '--campus'])), seen = new Set(load('campus.json', []));
+    const fresh = list.filter((m) => !seen.has(m.id));
+    addLeads(fresh.map((m) => ({ name: m.name, url: cleanUrl(m.url) || '', text: `Forwarded by the university's computer science department on ${new Date(m.at).toISOString().slice(0, 10)}`, why: 'campus list' })));
+    save('campus.json', [...fresh.map((m) => m.id), ...seen].slice(0, 300));
+    status.campus = `${list.length}, ${fresh.length} new`;
+  } catch (e) { status.campus = 'failed: ' + e.message.slice(0, 80); }
   const links = [...load('mail-links.json', []), ...load('x-posts.json', []).flatMap((p) => p.links || [])];
   // A full read replaces the saved list; a quick one is laid over it.
   const step = (name, quick, fn) => jobs.push((async () => {

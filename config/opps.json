@@ -119,7 +119,8 @@
       "Waymo",
       "Coinbase",
       "Snowflake",
-      "Cloudflare"
+      "Cloudflare",
+      "True Ventures"
     ],
     "A": [
       "Cerebral Valley",
@@ -519,6 +520,47 @@
       "org": "Google",
       "city": "Remote",
       "u": "https://summerofcode.withgoogle.com/"
+    },
+    {
+      "n": "True Ventures Fellowship",
+      "k": "fellowship",
+      "t": "S",
+      "org": "True Ventures",
+      "city": "San Francisco, CA",
+      "u": "https://www.trueventuresfellowship.com/",
+      "deadline": "2027-01-23T07:59:00Z"
+    },
+    {
+      "n": "MATS",
+      "k": "fellowship",
+      "t": "A",
+      "org": "MATS",
+      "city": "Berkeley, CA",
+      "u": "https://www.matsprogram.org/apply"
+    },
+    {
+      "n": "SPAR",
+      "k": "fellowship",
+      "t": "A",
+      "org": "Kairos",
+      "city": "",
+      "u": "https://sparai.org/"
+    },
+    {
+      "n": "Interact Fellowship",
+      "k": "fellowship",
+      "t": "A",
+      "org": "Interact",
+      "city": "",
+      "u": "https://joininteract.com/"
+    },
+    {
+      "n": "Caltech SURF and WAVE",
+      "k": "program",
+      "t": "A",
+      "org": "Caltech",
+      "city": "Pasadena, CA",
+      "u": "https://sfp.caltech.edu/undergraduate-research/programs/surf"
     }
   ],
   "x": {
@@ -564,6 +606,10 @@
       },
       {
         "q": "(from:OpenAIDevs OR from:AnthropicAI OR from:claudeai OR from:GoogleDeepMind OR from:ycombinator OR from:NVIDIAAIDev OR from:awsdevelopers OR from:hackwithtrees OR from:lahacks OR from:CalHacks) (hackathon OR fellowship OR students OR apply) since:{since}",
+        "hot": true
+      },
+      {
+        "q": "(from:trueventures OR from:kleinerperkins OR from:contrary OR from:8vc OR from:GreylockVC OR from:lightspeedvp OR from:BessemerVP OR from:PearVC OR from:joininteract OR from:MATSprogram OR from:a16z OR from:sequoia) (fellowship OR fellows OR residency OR students) since:{since}",
         "hot": true
       }
     ],
