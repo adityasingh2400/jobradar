@@ -24,7 +24,7 @@ export default {
     return p && { key: `gem:${p.org}`, company: company || p.org, org: p.org };
   },
 
-  seedInstances: [{ key: 'gem:retool', company: 'Retool', org: 'retool' }],
+  seedInstances: [['retool', 'Retool'], ['groq', 'Groq'], ['transluce', 'Transluce']].map(([org, company]) => ({ key: `gem:${org}`, company, org })),
 
   canon(url) {
     const p = parse(url);

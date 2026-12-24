@@ -158,6 +158,11 @@ export default {
   seedInstances: [
     { key: 'ef:netflix', company: 'Netflix', host: 'explore.jobs.netflix.net', tenant: 'netflix', domain: 'netflix.com' },
     { key: 'ef:qualcomm', company: 'Qualcomm', host: 'qualcomm.eightfold.ai', tenant: 'qualcomm', domain: 'qualcomm.com' },
+    // their own career sites, next to a Workday board that cannot be read any more
+    { key: 'ef:nvidia', company: 'NVIDIA', host: 'nvidia.eightfold.ai', tenant: 'nvidia', domain: 'nvidia.com' },
+    { key: 'ef:micron', company: 'Micron', host: 'micron.eightfold.ai', tenant: 'micron', domain: 'micron.com' },
+    { key: 'ef:morganstanley', company: 'Morgan Stanley', host: 'morganstanley.eightfold.ai', tenant: 'morganstanley', domain: 'morganstanley.com' },
+    { key: 'ef:mlp', company: 'Millennium', host: 'mlp.eightfold.ai', tenant: 'mlp', domain: 'mlp.com' },
   ],
 
   canon(url) {

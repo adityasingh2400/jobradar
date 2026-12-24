@@ -46,7 +46,7 @@ function hostSem(host) {
   return s;
 }
 
-function limiterKey(host) {
+export function limiterKey(host) {
   const wd = host.match(/\.(wd\d+)\.myworkday(jobs|site)\.com$/) || host.match(/^(wd\d+)\.myworkdaysite\.com$/);
   if (wd) return `workday:${wd[1]}`;
   return host;
@@ -70,18 +70,38 @@ const PACE_GAP_MIN_MS = 250;
 const PACE_GAP_MAX_MS = 5_000;
 const pacing = new Map(); // key -> { gap, next, pauseUntil, strikes, strikeAt }
 
+// A security check ("Enable JavaScript and cookies to continue") is not about speed: the site turns programs away.
+// Asking again at once only makes it worse, and nothing here pretends to be a browser with a person in front of it.
+// So the key rests, each time longer, and a single request finds out whether the answer has changed.
+// (2026-12-24: Workday's four big clusters had answered this way since about Dec 20, to 1,440 of its 1,675 boards.)
+const CHECK_RE = /_cf_chl_opt|Enable JavaScript and cookies to continue/i;
+const REST_MS = [2, 10, 60, 180].map((m) => m * 60_000);
+const refused = new Map(); // key -> { n, at, until }
+export const restingUntil = (key) => refused.get(key)?.until || 0;
+function turnedAway(key, startedAt) {
+  const r = refused.get(key) || { n: 0, at: 0, until: 0 };
+  if (startedAt < r.at) return; // sent before the last refusal was known
+  r.until = Date.now() + REST_MS[Math.min(r.n, REST_MS.length - 1)]; r.n++; r.at = Date.now();
+  refused.set(key, r);
+}
+
+// Hosts that get one steady stream from the start, not only after they complain.
+const steadyGap = (key) => (key.startsWith('workday:') ? 700 : 0);
+
 export function paceState(key) { return pacing.get(key) || null; }
-export function resetPacing() { pacing.clear(); }
+export function resetPacing() { pacing.clear(); refused.clear(); }
 
 async function waitTurn(key, url) {
-  const p = pacing.get(key);
+  if (restingUntil(key) > Date.now()) throw new HttpError('refused', url, 'this site turns programs away; resting');
+  let p = pacing.get(key);
+  if (!p && steadyGap(key)) pacing.set(key, (p = { gap: 0, next: 0, pauseUntil: 0, strikes: 0, strikeAt: 0 }));
   if (!p) return;
   const now = Date.now();
   const at = Math.max(p.next, p.pauseUntil);
   if (at - now > PACE_MAX_WAIT_MS) {
     throw new HttpError(429, url, `rate-limited; pacing this host for ${Math.round((at - now) / 1000)} more s`);
   }
-  p.next = Math.max(now, at) + p.gap; // reserve the slot before sleeping, so waiters queue in order
+  p.next = Math.max(now, at) + Math.max(p.gap, steadyGap(key)); // reserve the slot before sleeping, so waiters queue in order
   if (at > now) await sleep(at - now);
 }
 
@@ -99,6 +119,7 @@ export function paceRateLimited(key, startedAt = Date.now()) {
 }
 
 export function paceOk(key) {
+  refused.delete(key);
   const p = pacing.get(key);
   if (!p) return;
   p.gap *= 0.99; // speed back up slowly: about 70 clean answers to halve the gap
@@ -168,8 +189,10 @@ export async function request(url, opts = {}) {
           paceOk(key);
           return { status: 304, notModified: true, etag, headers: res.headers, url: res.url };
         }
-        if (res.status === 429 || res.status >= 500) {
+        if (res.status === 429 || res.status === 403 || res.status >= 500) {
           const txt = await res.text().catch(() => '');
+          if (res.status < 500 && CHECK_RE.test(txt)) { turnedAway(key, startedAt); retryable = false; throw new HttpError('refused', url, 'security check'); }
+          if (res.status === 403) { retryable = false; throw new HttpError(403, url, txt); }
           const ra = Number(res.headers.get('retry-after'));
           if (res.status === 429 && Number.isFinite(ra) && ra > LONG_RETRY_AFTER_S) {
             cooldownUntil.set(host, Date.now() + Math.min(ra, 6 * 3600) * 1000);

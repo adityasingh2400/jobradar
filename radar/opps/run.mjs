@@ -5,6 +5,7 @@
 //   node radar/opps/run.mjs cloud       the same on GitHub while this Mac sleeps (.github/workflows/opps.yml): no mail, no X, no Claude
 //   node radar/opps/run.mjs x [--force] read the X searches now        x-login   sign in to X once, by hand
 //   node radar/opps/run.mjs scout       run the Claude scout now            quick     check the waiting leads now
+//   node radar/opps/run.mjs sweep       search without knowing the list, then count what the radar had missed (Saturdays, for the scout)
 //   node radar/opps/run.mjs done "TreeHacks"   applied or not wanted: leave it out from now on (kept on this Mac)
 //   node radar/opps/run.mjs read        read the postings at the top now: who may apply?
 //   node radar/opps/run.mjs recall [file]      which of a list of things it should know does it miss?
@@ -239,6 +240,9 @@ const slim = (o) => ({ id: oppId(o), ...names(o), short: short(o, 44), opened: o
 /** What to expect next, for the web page: a name, about when, and how that is known. */
 const next = (listed) => R.expected(cfg, listed).map((w) => ({ name: w.n, kind: w.k, org: w.org || '', about: Date.parse(w.expect + 'T17:00:00Z'), say: w.say || '', url: w.apply || w.u, tier: w.t || '' }));
 
+/** The last weekly test, for the page: how much of what a stranger found was here already? */
+const sweepNote = () => { const s = load('sweeps.json', [])[0]; return s && { at: s.at, found: s.found, missed: s.missed.map((m) => m.title) }; };
+
 function publish(all, status) {
   const now = Date.now(), old = load('top.json', {}), pages = load('pages.json', {});
   // A page that cannot be read for a day and a half is a blind spot: say so, or it looks like "nothing opened".
@@ -248,7 +252,7 @@ function publish(all, status) {
   const fresh = all.filter((o) => o.opened > now - 3 * DAY && o.score >= 60).sort((a, b) => b.opened - a.opened).slice(0, 20).map(slim);
   const key = createHash('sha1').update(JSON.stringify([top, soon, fresh].map((l) => l.map(({ score, why, ...o }) => o)))).digest('hex');
   if (!has('dry') && key === old.key && now - old.at < HOUR) return; // nothing new to say (the hourly word tells the cloud that this Mac is awake)
-  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), by: CLOUD ? 'cloud' : 'mac', status, blind, next: next(new Set(all.map((o) => o.watch?.n).filter(Boolean))), items: all.slice(0, 300).map((o) => ({ ...slim(o), say: o.say || undefined, mode: o.mode || undefined, note: o.note || undefined, srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
+  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), by: CLOUD ? 'cloud' : 'mac', status, blind, sweep: sweepNote(), next: next(new Set(all.map((o) => o.watch?.n).filter(Boolean))), items: all.slice(0, 300).map((o) => ({ ...slim(o), say: o.say || undefined, mode: o.mode || undefined, note: o.note || undefined, srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
   if (has('dry')) { for (const [n, v] of Object.entries(files)) writeFileSync(join(DIR, `dry-${n}`), v); log('dry run, not published'); return; }
   const token = process.env.GITHUB_TOKEN, store = new DataStore({ dir: CLOUD ? join(DIR, '../opps-data') : join(HOME, '.jobradar', 'opps-data'), remote: `https://${CLOUD && token ? `x-access-token:${token}@` : ''}github.com/${cfg.repo}.git`, branch: cfg.branch, log });
   store.ensure();
@@ -292,8 +296,8 @@ async function doX(force) {
   return r.note;
 }
 
-async function keepFound(found) {
-  const { keep, dropped } = await S.check(found);
+async function keepFound(found, checked) {
+  const { keep, dropped } = checked || await S.check(found);
   const old = load('found.json', []);
   // what an earlier check knew and this one does not say stays known
   const merged = keep.map((k) => { const o = old.find((x) => x.url === k.url); return o ? { ...k, opened: o.opened || k.opened, deadline: k.deadline || o.deadline, start: k.start || o.start, found: o.found } : k; });
@@ -328,19 +332,45 @@ async function doScout() {
   for (const d of dropped) log('  dropped', d);
 }
 
+/** Does the radar know this thing ({ n: name, u: link }), and where does it stand? */
+function known() {
+  const all = everything(), order = rank(), soon = R.expected(cfg, new Set()), jobs = radarJobs();
+  return (w) => {
+    const key = linkKey(w.u || ''), name = normName(w.n), entry = R.watchFor({ title: w.n, url: w.u || '' }, cfg);
+    const hit = all.find((o) => (key && linkKey(o.url) === key) || ` ${normName(o.title)} `.includes(` ${name} `) || o.watch?.n === w.n || (entry && o.watch?.n === entry.n)), i = hit ? order.findIndex((o) => o.url === hit.url) : -1;
+    const next = !hit && soon.find((x) => x.n === w.n || x.n === entry?.n || normName(x.n).includes(name)), job = !hit && !next && jobs.find((j) => j.st === 'open' && (postId(w.u || '') ? j.id === postId(w.u) : j.u === w.u));
+    return { hit, entry, say: hit ? (i < 0 ? 'known, already handled' : `number ${i + 1} of ${order.length}`) : next ? `expected ${next.expect}` : job ? 'in the job radar' : entry ? 'watched, not open' : '' };
+  };
+}
+
 /** The test that matters: of the things a good radar should know, which does it have, where do they stand, and which are missing? */
 function recall(file = join(ROOT, 'test/recall.json')) {
-  const want = JSON.parse(readFileSync(file, 'utf8')).items, all = everything(), order = rank(), soon = R.expected(cfg, new Set());
+  const want = JSON.parse(readFileSync(file, 'utf8')).items, ask = known();
   let have = 0;
   for (const w of want) {
-    const key = linkKey(w.u || ''), name = normName(w.n);
-    const hit = all.find((o) => (key && linkKey(o.url) === key) || ` ${normName(o.title)} `.includes(` ${name} `) || o.watch?.n === w.n), i = hit ? order.findIndex((o) => o.url === hit.url) : -1;
-    const next = !hit && soon.find((x) => x.n === w.n || normName(x.n).includes(name)), job = !hit && !next && radarJobs().find((j) => j.st === 'open' && (postId(w.u || '') ? j.id === postId(w.u) : j.u === w.u));
-    const say = hit ? (i < 0 ? 'known, already handled' : `number ${i + 1} of ${order.length}`) : next ? `expected ${next.expect}` : job ? 'in the job radar' : 'MISSING';
-    if (say !== 'MISSING') have++;
-    console.log(`${say.padEnd(26)} ${w.n}${hit?.srcs ? '  [' + hit.srcs.join('+') + ']' : ''}`);
+    const { hit, say } = ask(w);
+    if (say) have++;
+    console.log(`${(say || 'MISSING').padEnd(26)} ${w.n}${hit?.srcs ? '  [' + hit.srcs.join('+') + ']' : ''}`);
   }
   console.log(`\n${have} of ${want.length} known`);
+}
+
+/** The weekly test, by someone who does not know the list: what did the radar not have? That is added, and counted. */
+async function doSweep() {
+  const facts = cfg.watch.filter((w) => w.deadline || w.expect || w.open).sort((a, b) => (b.v || 0) - (a.v || 0));
+  const res = await S.runClaude(S.sweepPrompt(cfg, { facts })), ask = known(), day = (t) => new Date(t - DAY / 2).toISOString().slice(0, 10);
+  const { keep, dropped } = await S.check(res.found);
+  const asked = keep.map((k) => ({ k, ...ask({ n: k.title, u: k.url }) })), missed = asked.filter((a) => !a.say).map((a) => a.k);
+  // a date on a page that is not the date in the watchlist: someone has to look
+  const differs = asked.filter((a) => a.entry?.deadline && a.k.deadline && Math.abs(Date.parse(a.entry.deadline) - a.k.deadline) > 1.5 * DAY).map((a) => `${a.entry.n}: we have ${day(Date.parse(a.entry.deadline))}, ${a.k.seenAt || a.k.url} says ${day(a.k.deadline)}`);
+  await keepFound(null, { keep: asked.filter((a) => !a.say || a.hit).map((a) => a.k), dropped });
+  const now = Date.now();
+  save('sweeps.json', [{ at: now, found: keep.length, missed: missed.map((k) => ({ title: k.title, kind: k.kind, url: k.url, tier: k.tier, opened: k.opened, seenAt: k.seenAt })), differs, dropped }, ...load('sweeps.json', [])].slice(0, 30));
+  save('scout.json', { at: now, kept: keep.length, dropped, cost: res.cost, turns: res.turns });
+  log(`sweep: ${keep.length} found, ${keep.length - missed.length} of them known, ${missed.length} missed, ${dropped.length} dropped, ${res.turns} turns, ${Math.round(res.ms / 1000)} s`);
+  for (const k of missed) log('  MISSED', k.tier, k.kind, k.title, k.url, k.opened ? `(open since ${day(k.opened + DAY / 2)})` : '');
+  for (const d of differs) log('  DATE', d);
+  for (const d of dropped) log('  dropped', d);
 }
 
 /** One writer at a time: the LaunchAgent and a run by hand share the state. */
@@ -367,6 +397,7 @@ if (cmd === 'done') {
 else if (cmd === 'read') await readTop(60);
 else if (cmd === 'x') await doX(has('force'));
 else if (cmd === 'scout') { await doScout(); publish(rank(), status); }
+else if (cmd === 'sweep') { await doSweep(); publish(rank(), status); }
 else if (cmd === 'quick') { await doQuick(true); publish(rank(), status); }
 else if (cmd === 'collect') { Object.assign(status, await collect()); await readTop(60); publish(rank(), status); }
 else if (cmd === 'cloud') {
@@ -384,7 +415,7 @@ else if (cmd === 'cloud') {
   await readTop(12);
   publish(rank(), status); // what the collectors saw goes out first, then Claude looks closer
   try { await doQuick(false); } catch (e) { log('quick check failed:', e.message); }
-  if (Date.now() - load('scout.json', { at: 0 }).at > 20 * HOUR && due('scout', 3)) { try { await doScout(); } catch (e) { status.scout = e.message; log('scout failed:', e.message); } }
+  if (Date.now() - load('scout.json', { at: 0 }).at > 20 * HOUR && due('scout', 3)) { try { await (new Date().getDay() === 6 ? doSweep() : doScout()); } catch (e) { status.scout = e.message; log('scout failed:', e.message); } }
   status.scout ??= new Date(load('scout.json', { at: 0 }).at).toISOString();
   publish(rank(), status);
 } else {

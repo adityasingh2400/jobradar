@@ -148,4 +148,30 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   assert.equal(e3.jobs.size, 2, 'they survive a reload');
 }
 
+// 13. a site that shows programs a security check is left alone: one request, no retries, and the rest are not even sent
+{
+  const { createServer } = await import('node:http'), http = await import('../radar/lib/http.mjs');
+  let asked = 0, open = false;
+  const srv = createServer((q, s) => { asked++; if (open) { s.setHeader('content-type', 'application/json'); s.end('{"ok":1}'); } else { s.statusCode = 429; s.end('<html><script>window._cf_chl_opt = {}</script>Enable JavaScript and cookies to continue</html>'); } });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const host = `127.0.0.1:${srv.address().port}`, url = `http://${host}/jobs`;
+  await assert.rejects(http.json(url), (x) => x.status === 'refused');
+  await assert.rejects(http.json(url), (x) => x.status === 'refused');
+  assert.equal(asked, 1, 'asked once, then it rests');
+  assert.ok(http.restingUntil(host) > Date.now() + 60_000);
+  http.resetPacing(); open = true;
+  assert.equal((await http.json(url)).ok, 1);
+  assert.equal(http.restingUntil(host), 0);
+  srv.close();
+}
+
+// 14. a career site on Radancy: title, place and date come out of one list entry
+{
+  const { default: rad, rows } = await import('../radar/sources/platforms/radancy.mjs'), http = await import('../radar/lib/http.mjs');
+  const [r] = rows('<li><a href="/job/san-francisco/2027-summer-internship-program-aladdin/45831/97150826672" data-job-id="97150826672"><h2>2027 Summer Internship Program &amp; Aladdin</h2><span class="job-location">San Francisco, CA</span><span class="job-date-posted">06/30/2026</span></a></li>', http);
+  assert.deepEqual([r.title, r.place, r.postedAt], ['2027 Summer Internship Program & Aladdin', 'San Francisco, CA', '2026-06-30T00:00:00Z']);
+  assert.equal(rad.canon('https://careers.blackrock.com/job/san-francisco/x/45831/97150826672'), 'rad:careers.blackrock.com:97150826672');
+  assert.equal(rad.canon('https://example.com/job/x/y/1/97150826672'), null);
+}
+
 console.log(`engine tests passed (${e.jobs.size} jobs)`);

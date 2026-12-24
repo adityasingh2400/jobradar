@@ -114,16 +114,8 @@
    "Nuro"
   ],
   [
-   "aurorainnovation",
-   "Aurora"
-  ],
-  [
    "togetherai",
    "Together AI"
-  ],
-  [
-   "deepmind",
-   "Google DeepMind"
   ],
   [
    "jumptrading",
@@ -138,10 +130,6 @@
    "Point72"
   ],
   [
-   "sig",
-   "Susquehanna International Group"
-  ],
-  [
    "hudsonrivertrading",
    "Hudson River Trading"
   ],
@@ -152,14 +140,6 @@
   [
    "towerresearchcapital",
    "Tower Research Capital"
-  ],
-  [
-   "fiverings",
-   "Five Rings"
-  ],
-  [
-   "oldmissioncapital",
-   "Old Mission"
   ],
   [
    "akunacapital",
@@ -198,28 +178,12 @@
    "Okta"
   ],
   [
-   "grammarly",
-   "Grammarly"
-  ],
-  [
-   "etsy",
-   "Etsy"
-  ],
-  [
-   "wayfair",
-   "Wayfair"
-  ],
-  [
    "chime",
    "Chime"
   ],
   [
    "sofi",
    "SoFi"
-  ],
-  [
-   "wealthfront",
-   "Wealthfront"
   ],
   [
    "faire",
@@ -232,14 +196,6 @@
   [
    "verkada",
    "Verkada"
-  ],
-  [
-   "appliedintuition",
-   "Applied Intuition"
-  ],
-  [
-   "skydio",
-   "Skydio"
   ],
   [
    "flyzipline",
@@ -258,10 +214,6 @@
    "Glean"
   ],
   [
-   "wandb",
-   "Weights & Biases"
-  ],
-  [
    "duolingo",
    "Duolingo"
   ],
@@ -272,10 +224,6 @@
   [
    "riotgames",
    "Riot Games"
-  ],
-  [
-   "unity3d",
-   "Unity"
   ],
   [
    "thinkingmachines",
@@ -310,20 +258,8 @@
    "Quora"
   ],
   [
-   "yelp",
-   "Yelp"
-  ],
-  [
    "pdtpartners",
    "PDT Partners"
-  ],
-  [
-   "radixtrading",
-   "Radix Trading"
-  ],
-  [
-   "headlandstech",
-   "Headlands Technologies"
   ],
   [
    "vaticlabs",
@@ -332,22 +268,6 @@
   [
    "chicagotrading",
    "Chicago Trading Company"
-  ],
-  [
-   "wolverinetrading",
-   "Wolverine Trading"
-  ],
-  [
-   "belvederetrading",
-   "Belvedere Trading"
-  ],
-  [
-   "peak6",
-   "Peak6"
-  ],
-  [
-   "millennium",
-   "Millennium"
   ],
   [
    "haizelabs",
@@ -372,6 +292,14 @@
   [
    "warp",
    "Warp"
+  ],
+  [
+   "tripactions",
+   "Navan"
+  ],
+  [
+   "turing",
+   "Turing"
   ]
  ],
  "lever": [
@@ -388,28 +316,12 @@
    "Plaid"
   ],
   [
-   "mistral",
-   "Mistral AI"
-  ],
-  [
    "zoox",
    "Zoox"
   ],
   [
    "kpmg",
    "KPMG"
-  ],
-  [
-   "attentive",
-   "Attentive"
-  ],
-  [
-   "whoop",
-   "WHOOP"
-  ],
-  [
-   "wealthsimple",
-   "Wealthsimple"
   ],
   [
    "apolloresearch",
@@ -422,6 +334,10 @@
   [
    "epoch-ai",
    "Epoch AI"
+  ],
+  [
+   "wealthfront",
+   "Wealthfront"
   ]
  ],
  "ashby": [
@@ -534,10 +450,6 @@
    "Physical Intelligence"
   ],
   [
-   "skild-ai",
-   "Skild AI"
-  ],
-  [
    "figure",
    "Figure AI"
   ],
@@ -582,44 +494,12 @@
    "Etched"
   ],
   [
-   "groq",
-   "Groq"
-  ],
-  [
    "cerebras",
    "Cerebras"
   ],
   [
-   "sambanova",
-   "SambaNova"
-  ],
-  [
-   "mosaicml",
-   "MosaicML"
-  ],
-  [
    "writer",
    "Writer"
-  ],
-  [
-   "jasper",
-   "Jasper"
-  ],
-  [
-   "tome",
-   "Tome"
-  ],
-  [
-   "clay",
-   "Clay"
-  ],
-  [
-   "rippling",
-   "Rippling"
-  ],
-  [
-   "deel",
-   "Deel"
   ],
   [
    "plaid",
@@ -636,14 +516,6 @@
   [
    "zip",
    "Zip"
-  ],
-  [
-   "navan",
-   "Navan"
-  ],
-  [
-   "whatnot",
-   "Whatnot"
   ],
   [
    "scale",
@@ -796,6 +668,18 @@
   [
    "warp",
    "Warp (payroll)"
+  ],
+  [
+   "vals-ai",
+   "Vals AI"
+  ],
+  [
+   "hillclimb",
+   "Hillclimb"
+  ],
+  [
+   "agi-inc",
+   "AGI Inc"
   ]
  ]
 }

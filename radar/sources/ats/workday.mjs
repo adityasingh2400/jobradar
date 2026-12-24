@@ -52,8 +52,9 @@ export default {
   label: 'Workday',
   kind: 'platform',
   direct: true,
-  interval: 300,
-  coldInterval: 1200,
+  // Seconds between looks. 1,675 boards on 14 clusters, each cluster one address to Cloudflare: at every 5 minutes that
+  // was four requests a second, and in December the big clusters began to turn the radar away. This is a tenth of it.
+  pace: { S: 300, A: 900, hot: 3600, cold: 21_600 },
 
   instanceFromUrl(url, company) {
     const p = parse(url);

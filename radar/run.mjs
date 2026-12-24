@@ -75,6 +75,10 @@ const ELITE_INTERVAL = { gh: 60, lever: 60, ashby: 60 };
 const MIN_INTERVAL_S = 180;
 const TIERS = JSON.parse(readFileSync(join(ROOT, 'config/tiers.json'), 'utf8'));
 
+/** What shares a queue: a source, except that every Workday cluster has its own, so a resting one holds up nobody. */
+const laneOf = (a, inst) => (a.id === 'wd' && inst.host ? http.limiterKey(inst.host) : a.id);
+const resting = (lane) => http.restingUntil(lane) > Date.now();
+
 function buildTasks(watch) {
   const tasks = [];
   for (const a of adapters) {
@@ -89,8 +93,9 @@ function buildTasks(watch) {
       if (tier === 'S') interval = Math.min(interval, eliteIv);
       else if (tier === 'A') interval = Math.min(interval, eliteIv * 2);
       if (tier !== 'S' && a.group !== 'aggregator') interval = Math.max(interval, MIN_INTERVAL_S);
+      if (a.pace) interval = a.pace[tier] ?? (hot ? a.pace.hot : a.pace.cold);
       const rank = a.group === 'aggregator' || tier === 'S' ? 0 : a.kind === 'company' || tier === 'A' ? 1 : hot ? 2 : 3;
-      tasks.push({ a, inst, key: inst.key, interval, rank, tier });
+      tasks.push({ a, inst, key: inst.key, interval, rank, tier, lane: laneOf(a, inst) });
     }
   }
   return tasks;
@@ -146,14 +151,14 @@ async function runTask(t) {
 // Per-source task caps. Without them, slow sources (Workday) fill every slot while waiting on
 // their own rate limits and starve everything else (head-of-line blocking).
 const TASK_CAPS = { gh: 12, lever: 6, ashby: 12, wd: 14, sr: 4, wk: 1, linkedin: 1, 'linkedin-co': 1 };
-const capFor = (a) => a.concurrency ?? TASK_CAPS[a.id] ?? 4;
+const capFor = (t) => (t.lane !== t.a.id ? 2 : t.a.concurrency ?? TASK_CAPS[t.a.id] ?? 4);
 
 /** Run tasks round-robin across sources, honoring per-source caps and a global cap. */
 function runPool(tasks, { global, deadline = Infinity, onResult }) {
   const queues = new Map();
   for (const t of tasks) {
-    if (!queues.has(t.a.id)) queues.set(t.a.id, []);
-    queues.get(t.a.id).push(t);
+    if (!queues.has(t.lane)) queues.set(t.lane, []);
+    queues.get(t.lane).push(t);
   }
   const active = new Map();
   let inflight = 0;
@@ -165,7 +170,7 @@ function runPool(tasks, { global, deadline = Infinity, onResult }) {
           launched = false;
           for (const [id, q] of queues) {
             if (inflight >= global) break;
-            if (!q.length || (active.get(id) || 0) >= capFor(q[0].a)) continue;
+            if (!q.length || resting(id) || (active.get(id) || 0) >= capFor(q[0])) continue;
             const t = q.shift();
             active.set(id, (active.get(id) || 0) + 1);
             inflight++;
@@ -179,7 +184,7 @@ function runPool(tasks, { global, deadline = Infinity, onResult }) {
           }
         }
       }
-      const pending = Date.now() <= deadline && [...queues.values()].some((q) => q.length);
+      const pending = Date.now() <= deadline && [...queues].some(([id, q]) => q.length && !resting(id));
       if (!inflight && !pending) resolve();
     };
     pump();
@@ -294,6 +299,8 @@ function alertsFrom(tasks, elite, outages = platformOutages(tasks)) {
     const hit = elite.filter((e) => e.feeds.some((f) => f.outage && f.src === id)).map((e) => e.name);
     alerts.push({ level: 'warn', text: `${s.label} is down for every company${s.lastOk ? ` since ${ptTime(s.lastOk)} PT` : ''} (${s.failing} of ${s.n} boards failing): a vendor outage, nothing to fix on our side${hit.length ? `. ${hit.join(', ')} covered by aggregators meanwhile` : ''}` });
   }
+  const wd = tasks.filter((t) => t.a.id === 'wd'), unread = wd.filter((t) => now - (engine.inst[t.key]?.ok || 0) > 24 * HOUR);
+  if (unread.length >= 50) alerts.push({ level: 'warn', text: `Workday turns programs away: ${unread.length} of its ${wd.length} career sites have not been read for a day. The public lists still cover those companies, later than usual` });
   for (const e of elite) {
     if (e.state !== 'down') continue;
     const worst = e.feeds.find((f) => !f.healthy && !f.src.startsWith('linkedin'));
@@ -430,20 +437,20 @@ async function daemon() {
       pumpQueued = false;
       if (paused || inflight.size >= conc) return;
       const now = Date.now();
-      const due = tasks.filter((t) => !inflight.has(t.key) && dueAt(t) <= now);
+      const due = tasks.filter((t) => !inflight.has(t.key) && dueAt(t) <= now && !resting(t.lane));
       if (!due.length) return;
       due.sort(byPriority(now));
       const byAdapter = new Map();
       for (const t of due) {
-        if (!byAdapter.has(t.a.id)) byAdapter.set(t.a.id, []);
-        byAdapter.get(t.a.id).push(t);
+        if (!byAdapter.has(t.lane)) byAdapter.set(t.lane, []);
+        byAdapter.get(t.lane).push(t);
       }
       let launched = true;
       while (inflight.size < conc && launched) {
         launched = false;
         for (const [id, q] of byAdapter) {
           if (inflight.size >= conc) break;
-          if (!q.length || (activeBy.get(id) || 0) >= capFor(q[0].a)) continue;
+          if (!q.length || (activeBy.get(id) || 0) >= capFor(q[0])) continue;
           const t = q.shift();
           inflight.add(t.key);
           activeBy.set(id, (activeBy.get(id) || 0) + 1);

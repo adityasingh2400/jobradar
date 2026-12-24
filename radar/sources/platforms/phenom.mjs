@@ -157,7 +157,7 @@ export default {
     };
   },
 
-  seedInstances: [],
+  seedInstances: [{ key: 'phenom:jobs.ebayinc.com', company: 'eBay', host: 'jobs.ebayinc.com', origin: 'https://jobs.ebayinc.com', cc: 'us', lang: 'en' }],
 
   canon(url) {
     const p = parse(url);
