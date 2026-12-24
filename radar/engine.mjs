@@ -68,6 +68,7 @@ export class Engine {
         keep = cats.some((c) => TECH_CATS.has(c)) || (!isClearlyNonTech(j.t) && Boolean(tierOf(j.c)));
       }
       if (!keep) { this.jobs.delete(id); dropped++; }
+      else j.tr = tierOf(j.c); // a company added to the list counts at once, not when its posting is next seen
     }
     if (dropped) {
       for (const [k, v] of Object.entries(this.alias)) if (!this.jobs.has(v)) delete this.alias[k];

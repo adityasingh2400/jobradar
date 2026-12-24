@@ -206,7 +206,7 @@ export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
   out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || (b.opened || 0) - (a.opened || 0));
   // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role. One he handled at one address does
   // not come back when a list has it under another.
-  const coOf = (c) => normCompany(c).slice(0, 7).replace(/^cobot$/, 'collabo'), cos = new Set(out.map((o) => coOf(o.org)));
+  const coOf = (c) => normCompany(c).slice(0, 7).replace(/^cobot$/, 'collabo').replace(/^kaon$/, 'echoneu'), cos = new Set(out.map((o) => coOf(o.org)));
   const roles = new Set(jobs.filter((j) => cos.has(coOf(j.c || '')) && skip(j)).map((j) => `${coOf(j.c)}|${sameRole(j.t)}`));
   return out.filter((o) => {
     const co = coOf(o.org), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);

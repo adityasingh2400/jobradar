@@ -202,4 +202,11 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   assert.equal(rad.canon('https://example.com/job/x/y/1/97150826672'), null);
 }
 
+// 15. a company that joins the list of good ones counts at once, also for postings that are already known
+{
+  const jobs = JSON.parse(files['jobs.json']).map((j, i) => ({ ...j, tr: '', ...(i ? {} : { c: 'Kaon' }) })), en = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
+  en.load(jobs, JSON.parse(files['health.json']), JSON.parse(files['instances.json']));
+  assert.equal(en.jobs.get(jobs[0].id).tr, 'A');
+}
+
 console.log(`engine tests passed (${e.jobs.size} jobs)`);

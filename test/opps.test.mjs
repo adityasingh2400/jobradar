@@ -132,6 +132,7 @@ assert.equal(jobsOf({ t: 'Software Engineer Intern, Undergraduate/Graduate' }).l
   const a = job({ id: 'own', c: 'Collaborative Robotics', t: 'SWE Intern, Agentic Robotics - Rising Senior', u: 'https://jobs.ashbyhq.com/cobot/1' }), b = job({ id: 'list', c: 'CoBot', t: 'SWE Intern, Agentic Robotics - Rising Senior Undergraduate', u: 'https://jobright.ai/jobs/info/1' });
   assert.equal(internships([a, b], cfg, undefined, now).length, 1);
   assert.equal(internships([a, b], cfg, (j) => j.id === 'own', now).length, 0);
+  assert.equal(internships([{ ...a, c: 'Echo Neurotechnologies', t: 'ML Intern' }, { ...b, c: 'Kaon', t: 'ML Intern' }], cfg, undefined, now).length, 1); // renamed, still one company
 }
 const val = jobsOf({ t: 'Chassis Validation Software Intern', c: 'Tesla', pa: now - 3 * DAY })[0];
 assert.ok(score(mats, W, now) > score(val, cfg, now) + 20, 'MATS above a validation internship');
