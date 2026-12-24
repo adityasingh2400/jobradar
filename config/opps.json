@@ -1,5 +1,5 @@
 {
-  "_comment": "Opportunity radar: hackathons, fellowships, residencies, programs. Edit freely. watch[].t is the tier (S, A, B), the same idea as tiers.json. watch[].deadline (ISO time) is for dates read on the official page; watch[].apply is the sign-up link to open.",
+  "_comment": "Opportunity radar: hackathons, fellowships, residencies, programs, events. Edit freely. watch[].t is the tier (S, A, B), the same idea as tiers.json. v = extra weight for what is known to lead to the labs or to starting a company: those stay near the top while they are open. deadline (ISO time) and rolling are facts read on the official page; post = one posting on a job board (gh:<board>:<id> or ashby:<board>:<id>), open for as long as the board serves it; apply = the link to open; boost = extra weight for everything from one source; open = applications were open when this was written, counts until the page says otherwise; start = first day (a full-time program in person that starts inside one of `terms` says so and ranks lower); part = one can do it next to school; expect = when it should open next, going by last time (why is in say); until = drop the entry after this time; nofetch = the page refuses robots or has nothing to read, the scout covers it.",
   "repo": "adityasingh2400/jobradar",
   "branch": "opps",
   "grad": 2028,
@@ -162,7 +162,20 @@
       "AI Tinkerers",
       "Iterate",
       "Major League Hacking",
-      "ETHGlobal"
+      "ETHGlobal",
+      "Apart Research",
+      "Constellation Institute",
+      "MATS",
+      "Redwood Research",
+      "METR",
+      "Goodfire",
+      "Thinking Machines",
+      "Reflection AI",
+      "Prime Intellect",
+      "Neuralink",
+      "Latent.Space",
+      "Foresight Institute",
+      "Laude Institute"
     ]
   },
   "companies": [
@@ -205,7 +218,14 @@
       "org": "Stanford",
       "city": "Stanford, CA",
       "u": "https://www.treehacks.com/",
-      "apply": "https://trunk.treehacks.com"
+      "apply": "https://trunk.treehacks.com",
+      "v": 10,
+      "open": true,
+      "start": "2027-02-12",
+      "until": "2027-02-12T07:00:00Z",
+      "title": "TreeHacks 2027",
+      "note": "Stanford’s flagship, food and travel covered",
+      "say": "February 12 to 14. Open to students everywhere; no closing date is given, so early is better."
     },
     {
       "n": "LA Hacks",
@@ -213,8 +233,15 @@
       "t": "S",
       "org": "UCLA",
       "city": "Los Angeles, CA",
-      "u": "https://lahacks.com/",
-      "apply": "https://apply.lahacks.com"
+      "u": "https://apply.lahacks.com",
+      "apply": "https://apply.lahacks.com",
+      "v": 8,
+      "open": true,
+      "start": "2027-04-16",
+      "until": "2027-04-16T07:00:00Z",
+      "title": "LA Hacks 2027",
+      "note": "UCLA’s flagship, in Pauley Pavilion",
+      "say": "April 16 to 18. The application form is up; its page gives no closing date."
     },
     {
       "n": "Cal Hacks",
@@ -222,7 +249,8 @@
       "t": "S",
       "org": "UC Berkeley",
       "city": "San Francisco, CA",
-      "u": "https://calhacks.io/"
+      "u": "https://calhacks.io/",
+      "v": 4
     },
     {
       "n": "SB Hacks",
@@ -240,7 +268,11 @@
       "t": "A",
       "org": "Caltech",
       "city": "Pasadena, CA",
-      "u": "https://hacktech.io/"
+      "u": "https://hack.caltech.edu/",
+      "apply": "https://hack.caltech.edu/portal",
+      "deadline": "2027-01-10T07:59:00Z",
+      "start": "2027-02-26",
+      "nofetch": true
     },
     {
       "n": "DiamondHacks",
@@ -248,7 +280,7 @@
       "t": "A",
       "org": "UC San Diego",
       "city": "La Jolla, CA",
-      "u": "https://www.diamondhacks.acmucsd.com/"
+      "u": "https://diamondhacks.acmucsd.com/"
     },
     {
       "n": "DataHacks",
@@ -280,7 +312,11 @@
       "t": "B",
       "org": "SF State",
       "city": "San Francisco, CA",
-      "u": "https://www.sfhacks.io/"
+      "u": "https://www.sfhacks.io/",
+      "apply": "https://app.sfhacks.io/events/sfhacks-2027",
+      "start": "2027-02-19",
+      "open": true,
+      "until": "2027-02-19T08:00:00Z"
     },
     {
       "n": "HackDavis",
@@ -312,7 +348,8 @@
       "t": "A",
       "org": "Penn",
       "city": "Philadelphia, PA",
-      "u": "https://pennapps.com/"
+      "u": "https://pennapps.com/",
+      "deadline": "2027-01-07T07:59:00Z"
     },
     {
       "n": "HackIllinois",
@@ -337,7 +374,8 @@
       "org": "Robotics' First Exam",
       "city": "San Francisco, CA",
       "u": "https://x.com/Robotics1stExam",
-      "nofetch": true
+      "nofetch": true,
+      "match": "robotics first exam"
     },
     {
       "n": "Iterate hackathons",
@@ -354,7 +392,11 @@
       "t": "S",
       "org": "Kleiner Perkins",
       "city": "Bay Area",
-      "u": "https://www.kleinerperkins.com/fellows"
+      "u": "https://www.kleinerperkins.com/fellows",
+      "v": 12,
+      "deadline": "2027-02-01T07:59:00Z",
+      "apply": "https://jobs.ashbyhq.com/kleinerperkinsfellows",
+      "match": "kleiner perkins.*fellow"
     },
     {
       "n": "Neo Scholars",
@@ -362,7 +404,10 @@
       "t": "S",
       "org": "Neo",
       "city": "",
-      "u": "https://neo.com/scholars"
+      "u": "https://neo.com/scholars",
+      "v": 14,
+      "expect": "2027-05-01",
+      "say": "Applications ran from May to June last time, with a timed coding test. Cursor’s and Cognition’s founders were Neo Scholars."
     },
     {
       "n": "8VC Engineering Fellowship",
@@ -398,7 +443,8 @@
       "org": "Mercatus",
       "city": "",
       "u": "https://www.mercatus.org/emergent-ventures",
-      "rolling": true
+      "rolling": true,
+      "nofetch": true
     },
     {
       "n": "Greylock Edge",
@@ -415,7 +461,8 @@
       "t": "A",
       "org": "South Park Commons",
       "city": "San Francisco, CA",
-      "u": "https://www.southparkcommons.com/founder-fellowship"
+      "u": "https://www.southparkcommons.com/founder-fellowship",
+      "v": 6
     },
     {
       "n": "The Residency",
@@ -442,28 +489,28 @@
       "u": "https://f.inc/"
     },
     {
-      "n": "Anthropic Fellows Program",
-      "k": "fellowship",
-      "t": "S",
-      "org": "Anthropic",
-      "city": "",
-      "u": "https://alignment.anthropic.com/"
-    },
-    {
       "n": "OpenAI Residency",
       "k": "residency",
       "t": "S",
       "org": "OpenAI",
       "city": "San Francisco, CA",
-      "u": "https://openai.com/careers/emerging-talent/"
+      "u": "https://openai.com/careers/emerging-talent/",
+      "v": 30,
+      "expect": "2027-01-07",
+      "note": "6 months, $18,333 a month",
+      "say": "Last time it opened on January 7 and closed on February 10. Six months in San Francisco; not for people who are enrolled at the same time."
     },
     {
-      "n": "YC AI Startup School",
+      "n": "YC Startup School",
       "k": "program",
       "t": "S",
       "org": "Y Combinator",
       "city": "San Francisco, CA",
-      "u": "https://events.ycombinator.com/"
+      "u": "https://events.ycombinator.com/",
+      "v": 16,
+      "expect": "2027-04-15",
+      "match": "startup school",
+      "say": "A free weekend with the people who run the companies, about 6,000 chosen from 30,000. The last two were June 16, 2025 and July 25, 2026. When the next application opens is not announced."
     },
     {
       "n": "YC Summer Fellows",
@@ -471,7 +518,8 @@
       "t": "S",
       "org": "Y Combinator",
       "city": "",
-      "u": "https://www.ycombinator.com/blog"
+      "u": "https://www.ycombinator.com/blog",
+      "v": 8
     },
     {
       "n": "Palantir student programs",
@@ -495,7 +543,8 @@
       "t": "S",
       "org": "Citadel",
       "city": "",
-      "u": "https://www.citadel.com/careers/programs-and-events/"
+      "u": "https://www.citadel.com/careers/programs-and-events/",
+      "nofetch": true
     },
     {
       "n": "Pear Fellows",
@@ -528,23 +577,39 @@
       "org": "True Ventures",
       "city": "San Francisco, CA",
       "u": "https://www.trueventuresfellowship.com/",
-      "deadline": "2027-01-23T07:59:00Z"
+      "deadline": "2027-01-23T07:59:00Z",
+      "v": 10,
+      "apply": "https://gointerview.co/true-ventures/summer-2027-fellowship",
+      "note": "9 weeks at a startup, $14,500 to $16,500",
+      "say": "Applying is a recorded interview of about half an hour, which only you can take. For rising seniors."
     },
     {
       "n": "MATS",
       "k": "fellowship",
-      "t": "A",
+      "t": "S",
       "org": "MATS",
       "city": "Berkeley, CA",
-      "u": "https://www.matsprogram.org/apply"
+      "u": "https://www.matsprogram.org/apply",
+      "v": 22,
+      "deadline": "2027-01-11T07:59:00Z",
+      "title": "MATS Summer 2027",
+      "note": "12 paid weeks with mentors from the labs",
+      "say": "June 1 to August 20 in Berkeley, $6,400 a month plus housing. The form takes three to six hours. Late arrival for finals is possible if you say so in the form.",
+      "start": "2027-06-01"
     },
     {
       "n": "SPAR",
       "k": "fellowship",
       "t": "A",
       "org": "Kairos",
-      "city": "",
-      "u": "https://sparai.org/"
+      "city": "Remote",
+      "u": "https://sparai.org/",
+      "v": 30,
+      "deadline": "2027-01-14T07:59:00Z",
+      "title": "SPAR Spring 2027",
+      "note": "Part-time research with a mentor, fits school",
+      "say": "February 8 to May 10, remote. 191 projects to choose from, some run by people at Anthropic and Google DeepMind.",
+      "part": true
     },
     {
       "n": "Interact Fellowship",
@@ -560,7 +625,371 @@
       "t": "A",
       "org": "Caltech",
       "city": "Pasadena, CA",
-      "u": "https://sfp.caltech.edu/undergraduate-research/programs/surf"
+      "u": "https://sfp.caltech.edu/undergraduate-research/programs/surf",
+      "nofetch": true
+    },
+    {
+      "n": "Anthropic Fellows Program, ML Systems & Reinforcement Learning",
+      "k": "fellowship",
+      "t": "S",
+      "v": 26,
+      "org": "Anthropic",
+      "city": "San Francisco, CA",
+      "u": "https://job-boards.greenhouse.io/anthropic/jobs/5183051008",
+      "post": "gh:anthropic:5183051008",
+      "nofetch": true,
+      "note": "4 months paid, 25 to 50% got offers",
+      "say": "Four months of full-time research with an Anthropic mentor, $4,615 a week. Of past groups, 25 to 50% got a full-time offer. Reviewed as they come in, and the form asks what limits your dates."
+    },
+    {
+      "n": "Anthropic Fellows Program, AI Safety & Security",
+      "k": "fellowship",
+      "t": "S",
+      "v": 10,
+      "org": "Anthropic",
+      "city": "Berkeley, CA",
+      "u": "https://job-boards.greenhouse.io/anthropic/jobs/5183044008",
+      "post": "gh:anthropic:5183044008",
+      "nofetch": true,
+      "note": "4 months paid, reviewed as they come in",
+      "say": "The same program for safety and security research. The January group closed on October 30; the posting stays up for the next one."
+    },
+    {
+      "n": "Anthropic Fellows Program",
+      "k": "fellowship",
+      "t": "S",
+      "org": "Anthropic",
+      "city": "Berkeley, CA",
+      "u": "https://alignment.anthropic.com/2025/anthropic-fellows-program-2026/",
+      "expect": "2027-04-09",
+      "say": "New rounds were announced on December 11, 2025 and April 9, 2026."
+    },
+    {
+      "n": "OpenAI Grove",
+      "k": "program",
+      "t": "S",
+      "v": 16,
+      "org": "OpenAI",
+      "city": "San Francisco, CA",
+      "u": "https://openai.com/index/openai-grove/",
+      "expect": "2027-01-02",
+      "say": "Last window: January 2 to 12. Five weeks for technical people at the very start of a company, about 15 places."
+    },
+    {
+      "n": "OpenAI Safety Fellowship",
+      "k": "fellowship",
+      "t": "S",
+      "v": 20,
+      "org": "OpenAI",
+      "city": "Berkeley, CA",
+      "u": "https://openai.com/index/introducing-openai-safety-fellowship/",
+      "expect": "2027-04-01",
+      "say": "The first round took applications until May 3, 2026 and runs from September to February."
+    },
+    {
+      "n": "OpenAI fall 2027 internship",
+      "k": "internship",
+      "t": "S",
+      "v": 20,
+      "org": "OpenAI",
+      "city": "San Francisco, CA",
+      "u": "https://openai.com/careers/emerging-talent/",
+      "expect": "2027-01-15",
+      "say": "The fall 2026 one was posted on January 15, 2026 and was gone by mid-April."
+    },
+    {
+      "n": "SpaceX fall 2027 internship",
+      "k": "internship",
+      "t": "S",
+      "v": 16,
+      "org": "SpaceX",
+      "city": "",
+      "u": "https://www.spacex.com/careers",
+      "nofetch": true,
+      "expect": "2027-03-10",
+      "say": "The last three fall postings went up on March 2, 2024, March 11, 2025 and March 16, 2026. The same form feeds the AI unit."
+    },
+    {
+      "n": "SpaceX Summer 2027 Software Engineering Internship",
+      "k": "internship",
+      "t": "S",
+      "v": 30,
+      "org": "SpaceX",
+      "city": "",
+      "u": "https://boards.greenhouse.io/spacex/jobs/8621757002",
+      "apply": "https://boards.greenhouse.io/spacex/jobs/8621757002",
+      "post": "gh:spacex:8621757002",
+      "nofetch": true,
+      "opened": "2026-08-03",
+      "title": "SpaceX software internship, summer 2027",
+      "note": "Pick “Satellite / SpaceXAI” on the form",
+      "say": "The only way to intern at SpaceX’s AI unit (formerly xAI): the form asks which program you prefer, and one of the two answers is “Satellite / SpaceXAI”."
+    },
+    {
+      "n": "Neuralink robotics software internship",
+      "k": "internship",
+      "t": "A",
+      "v": 10,
+      "org": "Neuralink",
+      "city": "South San Francisco, CA",
+      "u": "https://boards.greenhouse.io/neuralink/jobs/5469305003",
+      "apply": "https://boards.greenhouse.io/neuralink/jobs/5469305003",
+      "post": "gh:neuralink:5469305003",
+      "nofetch": true,
+      "note": "The software behind the surgical robot",
+      "say": ""
+    },
+    {
+      "n": "Google Student Researcher",
+      "k": "program",
+      "t": "S",
+      "v": 10,
+      "org": "Google",
+      "city": "Mountain View, CA",
+      "u": "https://deepmind.google/student-researcher-program/",
+      "apply": "https://www.google.com/about/careers/applications/jobs/results/131518356678156998-student-researcher-bsms-wintersummer-2027",
+      "rolling": true,
+      "until": "2027-07-17T07:00:00Z",
+      "title": "Google Student Researcher, BS/MS, 2027",
+      "note": "12 to 24 weeks with a research team",
+      "say": "Open to undergraduates, and it looks at you for every Google AI team at once, DeepMind included. Few places; the posting closes July 16 or when they are filled."
+    },
+    {
+      "n": "Claude Campus",
+      "k": "program",
+      "t": "S",
+      "org": "Anthropic",
+      "city": "",
+      "u": "https://claude.com/programs/campus",
+      "expect": "2027-09-01",
+      "say": "Last window: September 1 to 12, 2026."
+    },
+    {
+      "n": "OpenAI Student Collective",
+      "k": "program",
+      "t": "S",
+      "org": "OpenAI",
+      "city": "",
+      "u": "https://openai.com/student-collective/",
+      "expect": "2027-07-01",
+      "say": "The U.S. round for the school year closed on August 10, 2026."
+    },
+    {
+      "n": "Anthropic research credits",
+      "k": "grant",
+      "t": "S",
+      "v": 6,
+      "org": "Anthropic",
+      "city": "",
+      "u": "https://support.claude.com/en/articles/9125743-what-is-the-external-researcher-access-program",
+      "rolling": true,
+      "note": "$1,000 of API credit for safety work",
+      "say": "Requests are read on the first Monday of each month (January 4, February 1)."
+    },
+    {
+      "n": "Astra Fellowship",
+      "k": "fellowship",
+      "t": "A",
+      "v": 20,
+      "org": "Constellation",
+      "city": "Berkeley, CA",
+      "u": "https://constellation.org/programs/astra",
+      "say": "Five months in Berkeley, $8,400 a month. No date for the next group yet."
+    },
+    {
+      "n": "Preference Model Alignment & Safety Research Fellowship",
+      "k": "fellowship",
+      "t": "A",
+      "v": 22,
+      "org": "Preference Model",
+      "city": "San Francisco, CA",
+      "u": "https://jobs.ashbyhq.com/Preference-Model/07bb70fd-6851-4991-9f09-266a4eb44fa4",
+      "apply": "https://jobs.ashbyhq.com/Preference-Model/07bb70fd-6851-4991-9f09-266a4eb44fa4",
+      "post": "ashby:Preference-Model:07bb70fd-6851-4991-9f09-266a4eb44fa4",
+      "deadline": "2027-01-17T07:59:00Z",
+      "nofetch": true,
+      "note": "12 weeks, $15,400 a month, June or February",
+      "say": "Two groups: February and June to September. Students in term can join at 20 hours a week. Ask for a project idea of your own on how models cheat their rewards; good work replaces part of the interviews.",
+      "part": true
+    },
+    {
+      "n": "Goodfire Research Fellow",
+      "k": "fellowship",
+      "t": "A",
+      "v": 14,
+      "org": "Goodfire",
+      "city": "San Francisco, CA",
+      "u": "https://job-boards.greenhouse.io/goodfire/jobs/4499053008",
+      "apply": "https://job-boards.greenhouse.io/goodfire/jobs/4499053008",
+      "post": "gh:goodfire:4499053008",
+      "nofetch": true,
+      "note": "About 3 months, reading what models think",
+      "say": ""
+    },
+    {
+      "n": "Redwood Research Empirical Research Intern",
+      "k": "internship",
+      "t": "A",
+      "v": 20,
+      "org": "Redwood Research",
+      "city": "Berkeley, CA",
+      "u": "https://jobs.ashbyhq.com/redwoodresearch/15c935f7-bdd3-4a58-aa6d-3686e85f8b24",
+      "apply": "https://jobs.ashbyhq.com/redwoodresearch/15c935f7-bdd3-4a58-aa6d-3686e85f8b24",
+      "post": "ashby:redwoodresearch:15c935f7-bdd3-4a58-aa6d-3686e85f8b24",
+      "nofetch": true,
+      "opened": "2026-12-19",
+      "title": "Empirical Research Intern",
+      "note": "$100 an hour, known to take undergraduates",
+      "say": "Safety research on real models in Berkeley. The same work is also offered through SPAR until January 13."
+    },
+    {
+      "n": "LASR Labs",
+      "k": "fellowship",
+      "t": "A",
+      "org": "Arcadia Impact",
+      "city": "London, UK",
+      "u": "https://www.arcadiaimpact.org/lasr"
+    },
+    {
+      "n": "ARENA",
+      "k": "program",
+      "t": "A",
+      "org": "ARENA",
+      "city": "London, UK",
+      "u": "https://www.arena.education/"
+    },
+    {
+      "n": "XLab Summer Research Fellowship",
+      "k": "fellowship",
+      "t": "B",
+      "v": 4,
+      "org": "University of Chicago",
+      "city": "Chicago, IL",
+      "u": "https://xrisk.uchicago.edu/fellowship.html",
+      "deadline": "2027-03-16T07:59:00Z",
+      "note": "$10,000, housing and meals",
+      "say": "June 15 to August 22 in Chicago."
+    },
+    {
+      "n": "RIPS at UCLA",
+      "k": "program",
+      "t": "A",
+      "v": 10,
+      "org": "UCLA",
+      "city": "Los Angeles, CA",
+      "u": "https://www.ipam.ucla.edu/programs/student-research-programs/research-in-industrial-projects-for-students-rips-2027/",
+      "deadline": "2027-02-09T07:59:00Z",
+      "start": "2027-06-21",
+      "title": "RIPS 2027 at UCLA",
+      "note": "A company’s research problem, with stipend",
+      "say": "Teams of students spend nine weeks, June 21 to August 20, on one company’s research question. OpenAI helped sponsor the last one."
+    },
+    {
+      "n": "comma.ai challenges",
+      "k": "competition",
+      "t": "A",
+      "v": 16,
+      "org": "comma.ai",
+      "city": "Remote",
+      "u": "https://comma.ai/leaderboard",
+      "rolling": true,
+      "note": "comma takes interns from its leaderboard",
+      "say": "Write a better controller or compressor for a self-driving car, at your own pace. The top of the board gets noticed."
+    },
+    {
+      "n": "Vesuvius Challenge",
+      "k": "competition",
+      "t": "A",
+      "v": 8,
+      "org": "Vesuvius Challenge",
+      "city": "Remote",
+      "u": "https://scrollprize.org/prizes",
+      "deadline": "2027-06-26T07:59:00Z",
+      "note": "Read burnt scrolls from CT scans",
+      "say": "Monthly prizes, a $150,000 prize for finding ink in 3D scans (January 10) and the grand prize (June 25). A college student read the first word, in 2023."
+    },
+    {
+      "n": "ARC Prize",
+      "k": "competition",
+      "t": "A",
+      "v": 8,
+      "org": "ARC Prize",
+      "city": "Remote",
+      "u": "https://arcprize.org/competitions",
+      "expect": "2027-03-01",
+      "say": "ARC-AGI-4 is aimed at January to March. In a new contest the first two weeks are the easiest time to be on top."
+    },
+    {
+      "n": "IMC Prosperity",
+      "k": "competition",
+      "t": "A",
+      "v": 6,
+      "org": "IMC Trading",
+      "city": "Remote",
+      "u": "https://prosperity.imc.com/",
+      "expect": "2027-04-01",
+      "say": "A trading contest for students. The last one ran April 14 to 30, 2026."
+    },
+    {
+      "n": "AI Grand Prix",
+      "k": "competition",
+      "t": "S",
+      "v": 10,
+      "org": "Anduril",
+      "city": "",
+      "u": "https://www.theaigrandprix.com/",
+      "say": "Autonomous drone racing, run by Anduril. Season 2 has no date yet."
+    },
+    {
+      "n": "UC Berkeley AI Hackathon",
+      "k": "hackathon",
+      "t": "S",
+      "v": 6,
+      "org": "UC Berkeley",
+      "city": "Berkeley, CA",
+      "u": "https://ai.hackberkeley.org/",
+      "expect": "2027-04-01",
+      "say": "The last one was June 20 and 21, 2026, with applications due April 26 (first round) and May 17."
+    },
+    {
+      "n": "HackStorm",
+      "k": "hackathon",
+      "t": "B",
+      "org": "HackStorm",
+      "city": "Mountain View, CA",
+      "u": "https://www.hackstorm.ai/",
+      "start": "2027-01-15",
+      "open": true,
+      "until": "2027-01-15T08:00:00Z",
+      "title": "HackStorm 3.0",
+      "note": "Robots and hardware, 3 days"
+    },
+    {
+      "n": "Agents in the Wild",
+      "k": "workshop",
+      "t": "A",
+      "v": 16,
+      "org": "ICLR 2027",
+      "city": "San Francisco, CA",
+      "u": "https://agentwild-workshop.github.io/iclr2027",
+      "nofetch": true,
+      "deadline": "2027-02-02T07:59:00Z",
+      "start": "2027-04-29",
+      "match": "agents in the wild",
+      "title": "Agents in the Wild, a workshop at ICLR in San Francisco",
+      "note": "Short papers on agents that fail in real use",
+      "say": "April 29 to 30. Papers are due February 1. A place to show real agent failures you have fixed, in a room full of lab people."
+    },
+    {
+      "n": "RL environments workshop",
+      "k": "workshop",
+      "t": "A",
+      "v": 10,
+      "org": "ICLR 2027",
+      "city": "San Francisco, CA",
+      "u": "https://rle-workshop.github.io",
+      "expect": "2027-02-01",
+      "say": "No date on its page yet. Most workshops at this conference take papers until about February 1."
     }
   ],
   "x": {
@@ -624,5 +1053,148 @@
     "_comment": "Short Claude checks of hot leads between the daily scouts.",
     "perDay": 6,
     "minHours": 2
+  },
+  "evergreen": [
+    "SpaceX",
+    "Neuralink",
+    "OpenAI",
+    "Anthropic",
+    "Google DeepMind",
+    "Physical Intelligence",
+    "Redwood Research",
+    "Thinking Machines Lab",
+    "Goodfire",
+    "Periodic Labs",
+    "Reflection AI",
+    "METR"
+  ],
+  "workshops": {
+    "_comment": "Paper deadlines of workshops at these conferences (OpenReview names), when they are held near home and are about something close to what he builds.",
+    "venues": [
+      "ICLR.cc",
+      "ICML.cc",
+      "NeurIPS.cc",
+      "colmweb.org",
+      "robot-learning.org",
+      "roboticsfoundation.org"
+    ],
+    "topics": "agent|tool use|environment|evaluat|benchmark|judge|safety|security|trust|reliab|embod|robot|vision-language-action|brain|neuro|cognit|memory|long-horizon|software engineering|coding|code"
+  },
+  "calendars": [
+    {
+      "id": "cal-iRJOAxy06J8zCJd",
+      "n": "SpaceXSI",
+      "t": "S"
+    },
+    {
+      "id": "cal-TOpA5LAFfuDeFpu",
+      "n": "Claude Community",
+      "t": "S"
+    },
+    {
+      "id": "cal-miA10DVm0JQ6nT0",
+      "n": "AGI House",
+      "t": "A",
+      "all": true
+    },
+    {
+      "id": "cal-mc9ZW5C3TzHDv6L",
+      "n": "Latent.Space",
+      "t": "A",
+      "all": true
+    },
+    {
+      "id": "cal-LasX6J98Fy3fFfR",
+      "n": "Founders, Inc.",
+      "t": "A",
+      "all": true
+    },
+    {
+      "id": "cal-UCNcNUQEeTHdcnt",
+      "n": "AI Tinkerers",
+      "t": "A",
+      "all": true
+    },
+    {
+      "id": "cal-JTdFQadEz0AOxyV",
+      "n": "Bond AI SF",
+      "t": "B"
+    },
+    {
+      "id": "cal-Sl7q1nHTRXQzjP2",
+      "n": "Frontier Tower",
+      "t": "B"
+    },
+    {
+      "id": "cal-cD6hMAgggar1g4b",
+      "n": "Databricks",
+      "t": "A"
+    },
+    {
+      "id": "cal-aarhDFmlfeCActg",
+      "n": "Cognition",
+      "t": "S"
+    },
+    {
+      "id": "cal-mvNH1VHlaFtSMFx",
+      "n": "LangChain",
+      "t": "A",
+      "all": true
+    },
+    {
+      "id": "cal-BHCbNUcyZTBdvrw",
+      "n": "Hugging Face",
+      "t": "A",
+      "all": true
+    },
+    {
+      "id": "cal-3494ra6EvZOR9Fb",
+      "n": "E2B",
+      "t": "A"
+    },
+    {
+      "id": "cal-tbmrdrJpq9Vp2El",
+      "n": "Pydantic",
+      "t": "A"
+    },
+    {
+      "id": "cal-mPiXcxrFngw3uC3",
+      "n": "ElevenLabs",
+      "t": "A"
+    },
+    {
+      "id": "cal-1obaIBqDzWnj096",
+      "n": "Foresight Institute",
+      "t": "A",
+      "all": true
+    },
+    {
+      "id": "cal-JlCHo35H2rXUzYN",
+      "n": "Constellation",
+      "t": "A",
+      "all": true
+    }
+  ],
+  "terms": [
+    [
+      "2026-09-21",
+      "2026-12-11"
+    ],
+    [
+      "2027-01-04",
+      "2027-03-19"
+    ],
+    [
+      "2027-03-29",
+      "2027-06-11"
+    ],
+    [
+      "2027-09-20",
+      "2027-12-10"
+    ]
+  ],
+  "boost": {
+    "apart": 26,
+    "openreview": 8
   }
 }

@@ -1,0 +1,148 @@
+{
+ "_comment": "Things one night of wide research turned up on 2026-12-24 that this radar should have known about by itself. `node radar/opps/run.mjs recall` says which it has. Add to it whenever something good turns up elsewhere first.",
+ "items": [
+  {
+   "n": "Anthropic Fellows Program, ML Systems & Reinforcement Learning",
+   "u": "https://job-boards.greenhouse.io/anthropic/jobs/5183051008"
+  },
+  {
+   "n": "Anthropic Fellows Program, AI Safety & Security",
+   "u": "https://job-boards.greenhouse.io/anthropic/jobs/5183044008"
+  },
+  {
+   "n": "MATS",
+   "u": "https://www.matsprogram.org/apply"
+  },
+  {
+   "n": "SPAR",
+   "u": "https://sparai.org/"
+  },
+  {
+   "n": "Preference Model Alignment & Safety Research Fellowship",
+   "u": "https://jobs.ashbyhq.com/Preference-Model/07bb70fd-6851-4991-9f09-266a4eb44fa4"
+  },
+  {
+   "n": "Goodfire Research Fellow",
+   "u": "https://job-boards.greenhouse.io/goodfire/jobs/4499053008"
+  },
+  {
+   "n": "Redwood Research Empirical Research Intern",
+   "u": "https://jobs.ashbyhq.com/redwoodresearch/15c935f7-bdd3-4a58-aa6d-3686e85f8b24"
+  },
+  {
+   "n": "Google Student Researcher",
+   "u": "https://www.google.com/about/careers/applications/jobs/results/131518356678156998-student-researcher-bsms-wintersummer-2027"
+  },
+  {
+   "n": "SpaceX Summer 2027 Software Engineering Internship",
+   "u": "https://boards.greenhouse.io/spacex/jobs/8621757002"
+  },
+  {
+   "n": "Neuralink robotics software internship",
+   "u": "https://boards.greenhouse.io/neuralink/jobs/5469305003"
+  },
+  {
+   "n": "OpenAI Residency"
+  },
+  {
+   "n": "OpenAI Grove"
+  },
+  {
+   "n": "OpenAI fall 2027 internship"
+  },
+  {
+   "n": "SpaceX fall 2027 internship"
+  },
+  {
+   "n": "OpenAI Safety Fellowship"
+  },
+  {
+   "n": "OpenAI Student Collective"
+  },
+  {
+   "n": "Neo Scholars"
+  },
+  {
+   "n": "PRISM AI Safety Research Fellowship",
+   "u": "https://prism-research.org/"
+  },
+  {
+   "n": "Pivotal AI Safety Fellowship",
+   "u": "https://www.pivotal-research.org/fellowships/ai-safety-fellowship"
+  },
+  {
+   "n": "XLab Summer Research Fellowship"
+  },
+  {
+   "n": "True Ventures Fellowship"
+  },
+  {
+   "n": "RIPS at UCLA"
+  },
+  {
+   "n": "Characterizing Capability Progress Hackathon",
+   "u": "https://apartresearch.com/sprints/capability-progress-2027"
+  },
+  {
+   "n": "comma.ai challenges"
+  },
+  {
+   "n": "Vesuvius Challenge"
+  },
+  {
+   "n": "ARC Prize"
+  },
+  {
+   "n": "HackStorm"
+  },
+  {
+   "n": "SearchHack",
+   "u": "https://luma.com/telem-prtl"
+  },
+  {
+   "n": "Agents & APIs Hackathon SF - Postman x Claude",
+   "u": "https://luma.com/anthropic-postman-SF-hackathon"
+  },
+  {
+   "n": "Abridge Hackathon",
+   "u": "https://cerebralvalley.ai/e/abridge-sf-hackathon"
+  },
+  {
+   "n": "SF Hacks"
+  },
+  {
+   "n": "UC Berkeley AI Hackathon"
+  },
+  {
+   "n": "Agents in the Wild workshop",
+   "u": "https://agentwild-workshop.github.io/iclr2027"
+  },
+  {
+   "n": "RL environments workshop",
+   "u": "https://rle-workshop.github.io"
+  },
+  {
+   "n": "TACoS workshop",
+   "u": "https://tacos-workshop.github.io"
+  },
+  {
+   "n": "Beyond the Judge workshop",
+   "u": "https://beyond-the-judge.github.io/iclr2027"
+  },
+  {
+   "n": "Anthropic research credits"
+  },
+  {
+   "n": "Hex AI Engineer Intern",
+   "u": "https://jobs.ashbyhq.com/hex/f2562cd7-abf2-434b-85ff-0a5016fbf0d6"
+  },
+  {
+   "n": "CodeRabbit intern",
+   "u": "https://jobs.ashbyhq.com/coderabbit/3e1860f2-46d9-4141-8618-ea8491e2723a"
+  },
+  {
+   "n": "Haize Labs Research Intern",
+   "u": "https://job-boards.greenhouse.io/haizelabs/jobs/4070377008"
+  }
+ ]
+}

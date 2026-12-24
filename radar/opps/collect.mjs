@@ -4,7 +4,7 @@
 // Times are ms. Nothing here needs a login; a collector that fails is reported and the others go on.
 
 import * as http from '../lib/http.mjs';
-import { cleanUrl, prizeOf, highSchoolOnly, deadlineOf, isHack, isProgram, isNear, normName, pageState, DAY } from './lib.mjs';
+import { cleanUrl, prizeOf, highSchoolOnly, deadlineOf, hostTier, isHack, isProgram, isNear, normName, pageState, DAY, startOf } from './lib.mjs';
 import { renderText, textOf } from './render.mjs';
 
 http.setHostLimit('api.lu.ma', 3);
@@ -12,7 +12,7 @@ const ms = (s) => { const t = s ? Date.parse(s) : NaN; return Number.isFinite(t)
 const docText = (n) => !n || typeof n !== 'object' ? '' : (n.text || '') + (n.content || []).map(docText).join('') + (/paragraph|heading|item/.test(n.type || '') ? '\n' : '');
 
 // ---------- Luma: where most event links shared on X and LinkedIn lead ----------
-function lumaItem(e, { text = '', made = 0 } = {}) {
+export function lumaItem(e, { text = '', made = 0 } = {}) {
   const v = e.event, g = v.geo_address_info || {};
   const online = v.location_type !== 'offline';
   return {
@@ -35,7 +35,7 @@ async function coverDate(u) {
 }
 
 /** `quick` asks only for hackathons near home and the big names: cheap enough for every half hour. */
-export async function luma(cfg, { cache, links = [], quick = false }) {
+export async function luma(cfg, { cache, links = [], quick = false, seen = {} }) {
   const found = new Map();
   const jobs = [];
   for (const [lat, lon] of quick ? [cfg.geos[0], cfg.geos[2]] : cfg.geos) for (const q of quick ? ['hackathon', 'fellowship'] : cfg.lumaQueries) jobs.push([q, lat, lon]);
@@ -43,7 +43,12 @@ export async function luma(cfg, { cache, links = [], quick = false }) {
   const res = await http.mapLimit(jobs, 4, ([q, lat, lon]) => http.json(`https://api.lu.ma/discover/get-paginated-events?query=${encodeURIComponent(q)}&pagination_limit=50&geo_latitude=${lat}&geo_longitude=${lon}`));
   const bad = res.filter((r) => !r.ok);
   if (bad.length > jobs.length / 2) throw new Error(`Luma search failing: ${bad[0].error.message}`);
-  for (const r of res) for (const e of (r.ok && r.value.entries) || []) if (e.event?.visibility === 'public') found.set(e.event.api_id, e);
+  for (const r of res) for (const e of (r.ok && r.value.entries) || []) if (e.event?.visibility === 'public') {
+    found.set(e.event.api_id, e);
+    // a calendar that belongs to a big name is worth reading in full from now on (sources.mjs, calendars)
+    const c = e.calendar, t = c?.api_id && c.name && c.name !== 'Personal' && hostTier([c.name], cfg.hosts);
+    if (t) seen[c.api_id] = { n: c.name, t: t.tier, at: Date.now() };
+  }
   let keep = [...found.values()].filter((e) => {
     const g = e.event.geo_address_info || {};
     if (!isHack(e.event.name) && !isProgram(e.event.name)) return false;
@@ -60,8 +65,8 @@ export async function luma(cfg, { cache, links = [], quick = false }) {
     const made = hit?.made ?? await coverDate(d.event.cover_url);
     return (cache[slug] = { at: Date.now(), made, text: docText(d.description_mirror).slice(0, 6000), e: { event: d.event, calendar: { name: d.calendar?.name }, hosts: (d.hosts || []).map((h) => ({ name: h.name })), guest_count: d.guest_count, registration_availability: d.registration_availability } });
   };
-  const seen = await http.mapLimit(extra.slice(0, 80), 3, look);
-  keep = keep.concat(seen.filter((r) => r.ok && r.value.e?.event?.visibility === 'public' && (isHack(r.value.e.event.name) || isProgram(r.value.e.event.name))).map((r) => r.value.e));
+  const linked = await http.mapLimit(extra.slice(0, 80), 3, look);
+  keep = keep.concat(linked.filter((r) => r.ok && r.value.e?.event?.visibility === 'public' && (isHack(r.value.e.event.name) || isProgram(r.value.e.event.name))).map((r) => r.value.e));
   const full = await http.mapLimit(keep, 3, (e) => look(e.event.url));
   return keep.map((e, i) => lumaItem(e, full[i].ok ? full[i].value : {}));
 }
@@ -124,31 +129,38 @@ const every = (w, old) => (old?.err ? Math.min(2 ** old.err, 12) * 60 : old?.ren
 
 async function readPage(w, old) {
   if (!old?.render) {
-    const text = await http.text(w.u, { retries: 1, timeout: 20_000 }).then(textOf).catch((e) => { if (/HTTP 40[34]/.test(e.message)) throw e; return ''; });
+    const text = await http.text(w.u, { retries: 1, timeout: 20_000 }).then(textOf).catch((e) => { if (/HTTP 404/.test(e.message)) throw e; return ''; });
     if (text.length > 400) return { text, render: false };
   }
-  return { text: await renderText(w.u), render: true };
+  const text = await renderText(w.u);
+  if (/security verification|verify(ing)? you are (not a bot|human)|enable javascript and cookies|just a moment|checking your browser/i.test(text) && text.length < 900) throw new Error('refuses robots'); // then we leave it alone: the scout covers it
+  return { text, render: true };
 }
+
+const PAGE_RULES = 2; // raise it when pages are read differently: the first read after that is a baseline, not news
 
 /** Reads the pages that are due. `opened`: those that say "apply" now and did not before. `changed`: other news on them. */
 export async function watchPages(cfg, state, { now = Date.now(), read = readPage } = {}) {
   const opened = [], changed = [], errors = [];
-  const due = cfg.watch.filter((w) => !w.nofetch && now - (state[w.n]?.at || 0) >= every(w, state[w.n]) - 2 * MIN);
+  for (const w of cfg.watch) if (state[w.n]?.u && state[w.n].u !== w.u) delete state[w.n]; // another address: start over, nothing to compare with
+  const current = (o) => o?.v === PAGE_RULES || o?.tried === PAGE_RULES;
+  const due = cfg.watch.filter((w) => !w.nofetch && (!current(state[w.n]) || now - state[w.n].at >= every(w, state[w.n]) - 2 * MIN));
   await http.mapLimit(due, 4, async (w) => {
     const old = state[w.n];
     try {
       let { text, render } = await read(w, old);
       let st = pageState(text);
-      const known = old?.st && old.render === render, flipped = known && st === 'open' && old.st !== 'open' && !(old.openAt > now - 21 * DAY);
-      if (flipped) { ({ text } = await read(w, old)); st = pageState(text); } // read twice: half a page is not news
+      const known = old?.st && old.render === render && old.v === PAGE_RULES, turned = known && st === 'open' && old.st !== 'open' && !(old.openAt > now - 21 * DAY);
+      if (turned) { ({ text } = await read(w, old)); st = pageState(text); } // read twice: half a page is not news
       // only the sentences that matter, without running clocks, so a new sponsor logo is not a change
       const lines = text.split(/(?<=[.!?])\s+|\s{2,}/).filter((s) => /appl(y|ication)|deadline|regist|open|close|20\d\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d/i.test(s)).map((s) => s.slice(0, 240).replace(/\b\d+\s*(d|h|m|s|days?|hours?|hrs?|min(ute)?s?|sec(ond)?s?)\b|\bY: \d+/gi, '').trim());
       const sig = [...new Set(lines)].sort().join('\n').slice(0, 4000);
+      const flipped = turned && old.sig !== sig; // the same sentences, read differently by a newer version of this file, are not news
       const news = { name: w.n, url: w.apply || w.u, page: w.u, tier: w.t, text: lines.slice(0, 12).join(' ').slice(0, 900), at: now };
-      if (flipped && st === 'open') opened.push({ ...news, deadline: deadlineOf(text, now) });
+      if (flipped && st === 'open') opened.push({ ...news, deadline: deadlineOf(text, now), start: startOf(text, now) });
       else if (known && old.sig !== sig) changed.push(news);
-      state[w.n] = { sig, at: now, st, render, openAt: st === 'open' ? now : old?.openAt || 0 };
-    } catch (e) { state[w.n] = { ...old, at: now, err: (old?.err || 0) + 1 }; errors.push(`${w.n}: ${e.message.slice(0, 90)}`); }
+      state[w.n] = { v: PAGE_RULES, u: w.u, sig, at: now, st, render, openAt: st === 'open' ? now : old?.openAt || 0, dl: deadlineOf(text, now), start: startOf(text, now), ok: now, since: flipped && st === 'open' ? now : st === 'open' ? old?.since || 0 : 0 };
+    } catch (e) { state[w.n] = { ...old, u: w.u, tried: PAGE_RULES, at: now, err: (old?.err || 0) + 1 }; errors.push(`${w.n}: ${e.message.slice(0, 90)}`); }
   });
   return { opened, changed, errors, read: due.length };
 }

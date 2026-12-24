@@ -1,8 +1,10 @@
 // Opportunity radar: node test/opps.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normName, cleanUrl, prizeOf, highSchoolOnly, deadlineOf, hostTier, pageState, announces, DAY } from '../radar/opps/lib.mjs';
-import { merge, score, pick, internships, alive } from '../radar/opps/rank.mjs';
+import { normName, cleanUrl, prizeOf, highSchoolOnly, deadlineOf, startOf, hostTier, pageState, announces, postId, linkKey, DAY } from '../radar/opps/lib.mjs';
+import { merge, score, pick, internships, alive, fromWatch, unsure, expected, boardPrograms, watchFor, clash } from '../radar/opps/rank.mjs';
+import { fromAiSafety, fromApart, fromHiring, workshops } from '../radar/opps/sources.mjs';
+import { judge, latestGrad, readFits } from '../radar/opps/fit.mjs';
 import { check } from '../radar/opps/scout.mjs';
 import { watchPages } from '../radar/opps/collect.mjs';
 import { others } from '../radar/opps/xweb.mjs';
@@ -48,7 +50,7 @@ assert.equal(S({ title: 'OpenAI Hackathon', start: now + 4 * DAY }), S({ title: 
 assert.ok(S({ title: 'OpenAI Hackathon', opened: now - 30 * DAY }) > S({ title: 'Community Hackathon', opened: now - 3_600_000 })); // new is no excuse for minor
 assert.ok(S({ title: 'Community Hackathon', deadline: now + 2 * DAY }) > S({ title: 'Community Hackathon', deadline: now + 50 * DAY }));
 
-const job = (o) => ({ id: o.t, c: 'Acme', u: 'https://x.co/' + o.t, l: ['San Francisco, CA'], fs: now - DAY, st: 'open', rg: 'us', s: 'Summer 2027', k: ['swe'], tr: 'S', dg: '', ...o });
+const job = (o) => ({ id: o.t, c: 'Acme', u: 'https://x.co/' + o.t, l: ['San Francisco, CA'], fs: now - DAY, st: 'open', rg: 'us', s: 'Summer 2027', k: ['swe'], tr: 'S', dg: '', hd: 1, ...o });
 const jobs = [job({ t: 'Software Engineer Intern' }), job({ t: 'Software Engineer Intern PhD', dg: 'phd' }), job({ t: 'Product Manager Intern' }), job({ t: 'Done Software Intern' }), job({ t: 'Closed Software Intern', st: 'closed' }), job({ t: 'Software Intern Toronto', l: ['Toronto, ON, Canada'] })];
 assert.deepEqual(internships(jobs, cfg, (j) => j.id.startsWith('Done'), now).map((j) => j.title), ['Software Engineer Intern']);
 
@@ -85,4 +87,84 @@ const page = (url, id = 'a') => ({ type: 'page', url, id });
 assert.equal(others([page('about:blank'), page('chrome://newtab/'), { type: 'browser_ui', url: 'chrome://omnibox-popup.top-chrome/', id: 'b' }]).length, 0);
 assert.equal(others([page('https://x.com/search?q=a', 'ours')], new Set(['ours'])).length, 0);
 assert.equal(others([page('about:blank'), page('https://x.com/login', 'his')], new Set(['ours'])).length, 1);
+
+// ---------- facts first: what is open, what is not, and how it is known ----------
+const day = (t) => (t ? new Date(t - DAY / 2).toISOString().slice(0, 10) : null);
+for (const [text, want] of [['27 January 2027 is the deadline. Applications close 27 January 2027', '2027-01-27'], ['Closes Jan 10', '2027-01-10'], ['Submissions due February 1, 2027 (AoE)', '2027-02-01'], ['Apply by December 31', '2026-12-31']]) assert.equal(day(deadlineOf(text, now)), want, text);
+assert.equal(startOf('Decisions: By January 15th Program start : January 21st Program end : April 2nd', now), on('2027-01-21'));
+assert.equal(startOf('Applications start January 4', now), null); // that is not the first day of the program
+assert.equal(pageState('Applications for the Summer 2026 program are now officially closed. Apply now'), 'shut');
+assert.equal(pageState('Applications for the Summer 2027 program are now open'), 'open');
+
+// one posting, many links
+const gh = 'gh:5183051008';
+assert.equal(postId('https://job-boards.greenhouse.io/anthropic/jobs/5183051008'), gh);
+assert.equal(postId('https://www.anthropic.com/careers/jobs?gh_jid=5183051008&utm=x'), gh);
+assert.equal(postId('https://job-boards.greenhouse.io/embed/job_app?for=anthropic&token=5183051008'), gh);
+assert.equal(postId('https://jobs.ashbyhq.com/Preference-Model/07bb70fd-6851-4991-9f09-266a4eb44fa4/application'), 'ashby:07bb70fd-6851-4991-9f09-266a4eb44fa4');
+assert.equal(postId('https://example.com/jobs/123'), '');
+assert.equal(linkKey('https://www.x.org/a/?utm_source=q'), linkKey('http://x.org/a'));
+
+const W = { near: cfg.near, hosts: cfg.hosts, terms: cfg.terms, watch: [
+  { n: 'MATS', k: 'fellowship', t: 'S', v: 22, u: 'https://matsprogram.org', apply: 'https://matsprogram.org/apply', deadline: '2027-01-11T07:59:00Z', start: '2027-06-01', city: 'Berkeley, CA', title: 'MATS Summer 2027' },
+  { n: 'Lab Fellows', k: 'fellowship', t: 'S', v: 20, u: 'https://lab.ai', post: 'gh:lab:5183051008', apply: 'https://boards.greenhouse.io/lab/jobs/5183051008' },
+  { n: 'Lab Fellows, Safety', k: 'fellowship', t: 'S', u: 'https://lab.ai/s', post: 'gh:lab:999999999' },
+  { n: 'Old Prize', k: 'competition', t: 'A', u: 'https://old.org', deadline: '2026-11-01T00:00:00Z' },
+  { n: 'Next Residency', k: 'residency', t: 'S', u: 'https://next.ai', expect: '2027-01-07' },
+  { n: 'Far Residency', k: 'residency', t: 'S', u: 'https://far.ai', expect: '2028-01-07' },
+  { n: 'Seems Open', k: 'program', t: 'A', u: 'https://seems.org' },
+  { n: 'Was Open', k: 'hackathon', t: 'A', u: 'https://was.org', open: true, start: '2027-02-12' }] };
+const names = (l) => l.map((o) => o.title);
+assert.deepEqual(names(fromWatch(W, { 'Lab Fellows': 'open', 'Lab Fellows, Safety': 'gone' }, now)), ['MATS Summer 2027', 'Lab Fellows', 'Was Open']);
+assert.deepEqual(names(fromWatch(W, {}, now, { 'Was Open': { st: 'shut' } })), ['MATS Summer 2027']); // never "open" on a guess
+assert.equal(watchFor({ title: 'Lab Fellows, Safety and more', url: 'https://z.com' }, W).n, 'Lab Fellows, Safety'); // the longest name wins
+assert.equal(watchFor({ title: 'Something else', url: 'https://lab.ai/careers?gh_jid=5183051008' }, W).n, 'Lab Fellows'); // or the same posting
+assert.deepEqual(unsure(W, { 'Seems Open': { st: 'open' }, MATS: { st: 'open' } }, new Set(['MATS']), now).map((w) => w.n), ['Seems Open']);
+assert.equal(unsure(W, { 'Seems Open': { st: 'open', asked: now - DAY } }, new Set(), now).length, 0);
+assert.deepEqual(expected(W, new Set(), now).map((w) => w.n), ['Next Residency']);
+
+// what leads to a lab outranks a famous name on an ordinary role, also a month after it opened
+const [mats] = merge([fromWatch(W, {}, now)], W, now), jobsOf = (o) => internships([job(o)], cfg, undefined, now);
+const val = jobsOf({ t: 'Chassis Validation Software Intern', c: 'Tesla', pa: now - 3 * DAY })[0];
+assert.ok(score(mats, W, now) > score(val, cfg, now) + 20, 'MATS above a validation internship');
+assert.ok(score(jobsOf({ t: 'Software Engineer Intern', pa: now - 3_600_000 })[0], cfg, now) > score(jobsOf({ t: 'Software Engineer Intern', pa: now - 15 * DAY })[0], cfg, now) + 20);
+assert.equal(jobsOf({ t: 'Software Engineer Intern', pa: now - 60 * DAY }).length, 0);
+assert.equal(jobsOf({ t: 'Software Engineer Intern', c: cfg.evergreen[0], pa: now - 60 * DAY }).length, 1); // some are worth it for as long as they are open
+assert.equal(jobsOf({ t: 'Software Engineer Intern', b: 1 })[0].opened, null); // first seen under new rules is not "just opened"
+
+// programs on job boards: one line each, and never a doctoral one
+const prog = (t, o = {}) => job({ t, s: '', k: ['prog'], ...o });
+assert.deepEqual(boardPrograms([prog('AI Residency - Speech'), prog('AI Residency - Vision'), prog('Research Fellow PhD', { dg: 'phd' }), prog('Software Engineer')], cfg, undefined, now).map((o) => [o.title, o.note]), [['Acme: AI Residency', '2 teams are looking']]);
+
+// school: a full-time program in person that starts in the middle of a term is not free to him, and says so
+const at = (start, o = {}) => clash({ kind: 'fellowship', mode: 'in person', start: on(start), ...o }, cfg);
+assert.ok(at('2027-02-01').days > 21); assert.ok(at('2027-06-01').days < 21); assert.equal(at('2027-06-14'), null);
+assert.equal(at('2027-02-01', { note: 'Part-time, paid' }), null); assert.equal(at('2027-02-01', { mode: 'online' }), null); assert.equal(at('2027-02-01', { kind: 'hackathon' }), null);
+
+// ---------- who may apply, in the posting's own words ----------
+const pad2 = ' We build things that matter to people and we do it together in small teams.'.repeat(6);
+for (const [text, want] of [
+  ['Required: Accepted or currently enrolled in a PhD program in Computer Science.', 'no'], ['Must be a current PhD student in machine learning', 'no'], ['Pursuing a Master’s or PhD degree in Computer Science', 'no'], ['Enrolled in a Master’s degree program in Statistics.', 'no'],
+  ['Alongside fellow doctoral candidates and some of the world’s best researchers, interns learn.', ''], ['Currently pursuing a Bachelor’s, Master’s or PhD in Computer Science.', ''], ['PhD preferred but not required.', ''], ['Pursuing a BS/MS in Computer Science. PhD candidates welcome.', ''], ['Currently enrolled in an undergraduate or graduate program', ''],
+  ['Graduating between December 2026 and June 2027.', 'no'], ['Must be graduating in 2027', 'no'], ['Expected graduation date of December 2027 or later.', ''], ['Graduating between December 2027 and June 2028', ''], ['Expected graduation in Spring 2028', ''],
+  ['Current students need an approved leave of absence of one year.', 'price'], ['We provide equal opportunity and leave of absence benefits to staff.', '']]) { const r = judge(text + '\n' + pad2, '2028-06'); assert.equal(r.no ? 'no' : r.price ? 'price' : '', want, text); }
+assert.equal(judge('short').read, 0); assert.equal(latestGrad('graduating December 2027 or later'), 0);
+const fits = {}, seenUrls = [], list = ['a', 'b', 'c'].map((x) => ({ jid: x, url: 'https://one.com/' + x }));
+await readFits(list, fits, { grad: '2028-06', now, pause: 0, text: async (u) => { seenUrls.push(u); if (u.endsWith('b')) throw new Error('HTTP 429 slow down'); return 'Must be a current PhD student.' + pad2; } });
+assert.deepEqual([seenUrls.length, Object.keys(fits)], [2, ['a']]); // a site that says "too fast" is left alone, and asked again next time
+assert.equal(fits.a.no, 'PhD students only');
+assert.equal((await readFits(list.slice(0, 1), fits, { grad: '2028-06', now: now + DAY, pause: 0, text: async () => '' })).todo, 0);
+
+// ---------- the new sources ----------
+const rec = (o) => ({ name: 'Safety Fellowship: Spring 2027', applicationStatus: 'Open', type: ['Fellowship'], focus: ['Technical'], location: 'Berkeley, USA', mode: 'In person', stipend: 'Stipend included', entryBar: 'High', url: 'https://s.org', applicationsClose: '2027-01-20', startDate: '2027-06-20', description: 'Research with a mentor.', timeCommitment: 'Full-time', ...o });
+const ais = fromAiSafety([rec({}), rec({ name: 'Shut', applicationStatus: 'Closed' }), rec({ name: 'Policy only', focus: ['Governance'] }), rec({ name: 'A course', type: ['Course'] }), rec({ name: 'Unpaid in Lisbon', location: 'Lisbon, Portugal', stipend: 'No stipend' }), rec({ name: 'Paid in London', location: 'London, UK', entryBar: 'Mid' })], cfg, now);
+assert.deepEqual(names(ais), ['Safety Fellowship: Spring 2027', 'Paid in London']); assert.equal(day(ais[0].deadline), '2027-01-20'); assert.equal(ais[0].tier, 'A');
+const sprint = fromApart('<article><a href="/sprints/big-one"><h3>Big Research Hackathon</h3></a><p>Jan 15 - 17, 2027</p><p>Do research in a weekend. Read more</p></article><article><a href="/sprints/old"><h3>Old</h3></a><p>Jan 15 - 17, 2026</p></article>', now);
+assert.equal(sprint.length, 1); assert.equal(sprint[0].url, 'https://apartresearch.com/sprints/big-one'); assert.ok(sprint[0].start > now);
+const hn = (t) => ({ objectID: t.length, comment_text: t, created_at: '2026-12-02T00:00:00Z' });
+assert.deepEqual(fromHiring([hn('Robo Labs | San Francisco | Onsite<p>We build AI agents. We are hiring interns for summer.'), hn('Old Co | London | Onsite<p>AI interns wanted'), hn('No Co | San Francisco<p>AI startup, no interns please')], cfg, now).map((o) => o.org), ['Robo Labs']);
+const group = (title, where) => ({ groups: [{ content: { title: { value: title }, website: { value: 'https://w.org' }, location: { value: where } } }] });
+const api = { active_venues: { groups: [{ members: ['ICLR.cc/2027/Workshop/AGENTS', 'ICLR.cc/2027/Workshop/FAR', 'ICLR.cc/2027/Workshop/OFF', 'ICLR.cc/2026/Workshop/PAST', 'Other.org/2027/Workshop/X'] }] }, 'ICLR.cc/2027/Workshop/AGENTS': group('Workshop on Agents in the Wild', 'San Francisco'), 'ICLR.cc/2027/Workshop/FAR': group('Agents Abroad', 'Rio de Janeiro'), 'ICLR.cc/2027/Workshop/OFF': group('Weather and Climate', 'San Francisco') };
+const ws = await workshops(cfg, { cache: {}, now, pause: 0, page: async () => '', get: async (u) => { const id = decodeURIComponent(u.split('id=')[1]); return id.endsWith('/-/Submission') ? { invitations: [{ duedate: on('2027-02-01') }] } : api[id]; } });
+assert.deepEqual(ws.map((o) => [o.kind, day(o.deadline)]), [['workshop', '2027-02-01']]); assert.match(ws[0].title, /Agents in the Wild/);
 console.log('opps: all checks passed');

@@ -1,74 +1,128 @@
 // Merge everything into one list, score it, and choose the few worth a glance.
-// What counts is when one can apply: how lately it opened, then how soon it closes. The day of the event counts for nothing.
+// Three things count: where it leads (a program that feeds the labs beats a famous name that does not), whether one can
+// apply right now, and how soon that ends. The day of the event counts for nothing. What leads somewhere and is still
+// open stays near the top until it is handled: it does not sink because it has been open for a month.
 
-import { normName, cleanUrl, hostTier, isNear, DAY } from './lib.mjs';
+import { normName, cleanUrl, linkKey, hostTier, isNear, DAY } from './lib.mjs';
+import { normCompany, programKind } from '../lib/classify.mjs';
 
 const TIER_PTS = { S: 38, A: 22, B: 10 };
+const BASE = { hackathon: 30, fellowship: 40, residency: 40, program: 36, competition: 34, grant: 34, workshop: 26, event: 8 };
 
 export function watchFor(o, cfg) {
-  const n = ` ${normName(o.title)} `, squash = n.replace(/ /g, '');
-  return cfg.watch.find((w) => { const x = normName(w.n); return x.length > 4 && (n.includes(` ${x} `) || squash.startsWith(x.replace(/ /g, ''))); });
+  const key = linkKey(o.url), same = key && cfg.watch.find((w) => (w.apply || w.post) && linkKey(w.apply || w.u) === key);
+  if (same) return same;
+  const n = ` ${normName(o.title)} `, squash = n.replace(/ /g, ''), said = cfg.watch.find((w) => w.match && new RegExp(w.match, 'i').test(n));
+  if (said) return said;
+  // the longest name wins: "Anthropic Fellows Program, ML Systems" before "Anthropic Fellows Program"
+  return cfg.watch.filter((w) => { const x = normName(w.n); return x.length > 3 && (n.includes(` ${x} `) || (x.length > 6 && squash.startsWith(x.replace(/ /g, '')))); }).sort((a, b) => b.n.length - a.n.length)[0];
 }
 
-/** Same event from several places → one entry. Facts checked by the scout win, then the most specific source. */
+/**
+ * What the watchlist itself knows to be open: a deadline ahead, a posting the board still serves, a program that is always
+ * open. What a page merely seems to say is not enough (one says "apply" for years, another calls last year's round closed):
+ * that starts a check, see `unsure`.
+ */
+export function fromWatch(cfg, posts = {}, now = Date.now(), pages = {}) {
+  const open = (w) => (w.post ? posts[w.n] !== 'gone' && posts[w.n] : w.rolling || Date.parse(w.deadline) > now || (w.open && pages[w.n]?.st !== 'shut'));
+  return cfg.watch.filter((w) => !(w.until && Date.parse(w.until) < now) && open(w)).map((w) => {
+    const deadline = Date.parse(w.deadline) > now ? Date.parse(w.deadline) : null;
+    return { title: w.title || w.n, kind: w.k, org: w.org, url: w.apply || w.u, city: w.city === 'Remote' ? '' : w.city, mode: w.city === 'Remote' ? 'online' : w.city ? 'in person' : '', start: w.start ? Date.parse(w.start + 'T17:00:00Z') : null, deadline, opened: w.opened ? Date.parse(w.opened) : null, rolling: !deadline && !w.open, note: w.note || '', say: w.say || '', src: 'watch', prize: 0, hosts: [] };
+  });
+}
+/** Pages that read as open while nothing in the list says so: worth one careful look each, and again after two weeks. */
+export const unsure = (cfg, pages, listed, now = Date.now()) => cfg.watch.filter((w) => !w.nofetch && pages[w.n]?.st === 'open' && !listed.has(w.n) && now - (pages[w.n].asked || 0) > 14 * DAY);
+/** What should open in the coming months, going by last time. */
+export const expected = (cfg, listed, now = Date.now()) => cfg.watch.filter((w) => w.expect && !listed.has(w.n) && Date.parse(w.expect) > now - 21 * DAY && Date.parse(w.expect) < now + 200 * DAY).sort((a, b) => a.expect.localeCompare(b.expect));
+
+/** Same event from several places → one entry. The watchlist's own words win, then facts the scout checked, then the most specific source. */
 export function merge(lists, cfg, now = Date.now()) {
-  const rankSrc = { scout: 0, luma: 1, cerebralvalley: 2, devpost: 3, mlh: 4 };
+  const rankSrc = { watch: 0, scout: 1, aisafety: 2, radar: 3, luma: 4, lumacal: 5, cerebralvalley: 6, apart: 7, openreview: 7, devpost: 8, mlh: 9 };
   const all = lists.flat().filter((o) => o && o.title && o.url).sort((a, b) => (rankSrc[a.src] ?? 9) - (rankSrc[b.src] ?? 9));
   const out = [], byUrl = new Map(), byName = new Map();
   for (const o of all) {
     const w = watchFor(o, cfg);
     const name = w ? `watch:${w.n}` : normName(o.title);
     const day = o.start ? Math.round(o.start / DAY) : 0;
-    const url = cleanUrl(o.url);
-    const twin = byUrl.get(url) || (byName.get(name) || []).find((p) => !day || !p.start || Math.abs(Math.round(p.start / DAY) - day) <= 2);
+    o.title = o.title.replace(/\s*\([^)]*\bcorrect(ion|ed)\b[^)]*\)/i, '');
+    const url = cleanUrl(o.url), key = linkKey(o.url);
+    const twin = byUrl.get(key) || (byName.get(name) || []).find((p) => !day || !p.start || w?.k === 'fellowship' || Math.abs(Math.round(p.start / DAY) - day) <= 2);
     if (twin) {
-      for (const k of ['start', 'end', 'city', 'country', 'mode', 'deadline', 'org', 'note', 'tier', 'by']) if (!twin[k] && o[k]) twin[k] = o[k];
+      for (const k of ['start', 'end', 'city', 'country', 'mode', 'deadline', 'org', 'note', 'say', 'tier', 'by', 'evidence', 'seenAt']) if (!twin[k] && o[k]) twin[k] = o[k];
+      if (twin.deadline) twin.rolling = false;
       if (o.opened) twin.opened = Math.min(twin.opened || Infinity, o.opened);
       twin.prize = Math.max(twin.prize || 0, o.prize || 0);
       twin.hosts = [...new Set([...(twin.hosts || []), ...(o.hosts || [])])];
       twin.srcs = [...new Set([...twin.srcs, o.src])];
       twin.closed ||= o.closed && o.src === 'luma'; twin.hs ||= o.hs;
+      byUrl.set(key, twin);
       continue;
     }
     const x = { ...o, url, srcs: [o.src], watch: w || null };
-    out.push(x); byUrl.set(url, x);
+    out.push(x); byUrl.set(key, x);
     if (!byName.has(name)) byName.set(name, []);
     byName.get(name).push(x);
   }
-  // a deadline written into the watchlist (read once on the official page) fills in what no feed carries
-  for (const o of out) if (!o.deadline && o.watch?.deadline && Date.parse(o.watch.deadline) > now - 2 * DAY) o.deadline = Date.parse(o.watch.deadline);
-  for (const o of out) if (o.watch?.apply) o.url = o.watch.apply;
+  for (const o of out) {
+    // a deadline written into the watchlist (read once on the official page) fills in what no feed carries
+    if (!o.deadline && o.watch?.deadline && Date.parse(o.watch.deadline) > now - 2 * DAY) o.deadline = Date.parse(o.watch.deadline);
+    if (o.watch?.apply) o.url = o.watch.apply;
+    for (const k of ['note', 'say']) if (o.watch?.[k]) o[k] = o.watch[k];
+  }
   return out.filter((o) => alive(o, now));
 }
 
 export const alive = (o, now = Date.now()) => !o.closed && !o.hs
-  && !(o.deadline && o.deadline < now) && !(o.start && o.start < now && o.kind !== 'internship')
-  && (o.deadline || o.start || o.rolling || o.kind === 'internship' || o.opened > now - 21 * DAY);
+  && !(o.deadline && o.deadline < now) && !(o.start && o.start < now && o.kind !== 'internship' && !(o.deadline > now))
+  && !(o.watch?.until && Date.parse(o.watch.until) < now)
+  && !!(o.deadline || o.start || o.rolling || o.kind === 'internship' || o.opened > now - 21 * DAY);
 
 export function score(o, cfg, now = Date.now()) {
-  if (o.kind === 'internship') { o.t = o.t || ''; return o.base + fresh(o.opened, now) + soon(o.deadline, now); }
-  let s = { hackathon: 30, fellowship: 40, residency: 40, program: 36, competition: 34, grant: 34 }[o.kind] ?? 18;
+  const v = o.watch?.v || 0;
+  if (o.kind === 'internship') {
+    o.t = o.t || o.watch?.t || '';
+    const base = o.base ?? (o.watch ? 58 : 36) + (isNear(o.city, cfg.near) ? 8 : 0);
+    return Math.round(base + v + fresh(o.opened, now) * (!o.t ? 0.4 : o.heard ? 0.5 : 1) + soon(o.deadline, now) + unfit(o));
+  }
+  let s = (BASE[o.kind] ?? 18) + v + Math.max(0, ...(o.srcs || []).map((x) => cfg.boost?.[x] || 0));
   const host = hostTier([o.title, o.org, o.by, ...(o.hosts || [])], cfg.hosts);
   const tiers = [o.watch?.t, o.tier, host?.tier].filter(Boolean).sort((a, b) => TIER_PTS[b] - TIER_PTS[a]);
-  o.host = host?.name || ''; o.t = tiers[0] || '';
-  s += TIER_PTS[tiers[0]] || 0;
+  // what a stranger's list calls S is checked against the names above: only the watchlist or a known host makes an S
+  o.host = host?.name || ''; o.t = tiers[0] === 'S' && !(o.watch?.t === 'S' || host?.tier === 'S') && !o.srcs?.includes('scout') ? 'A' : tiers[0] || '';
+  s += (TIER_PTS[o.t] || 0) * (o.kind === 'competition' ? 0.5 : 1); // a big name on a contest is not a big name looking at you
+  const near = isNear(o.city, cfg.near);
   if (o.kind === 'hackathon') {
-    if (o.mode === 'online') s -= 14;
-    else if (isNear(o.city, cfg.near)) s += 12;
-    else if (!(o.watch?.t === 'S' || (o.srcs?.includes('scout') && tiers[0] === 'S'))) s -= 28; // a flight only for a flagship, not for a company's local chapter
-  }
+    if (o.mode === 'online') s -= v ? 0 : 14;
+    else if (near) s += 12;
+    else if (!(o.watch?.t === 'S' || (o.srcs?.includes('scout') && o.t === 'S'))) s -= 28; // a flight only for a flagship, not for a company's local chapter
+  } else if (near && o.kind !== 'event') s += 6;
+  else if (abroad(o)) s -= 30;
   s += o.prize >= 100_000 ? 14 : o.prize >= 25_000 ? 10 : o.prize >= 5_000 ? 5 : 0;
+  if (o.kind === 'competition' && !v) s -= 10; // big prizes, but thousands enter and few are hired from one
   if (/hiring|recruit|interview/i.test(o.title)) s += 8;
   if (/\bAI\b|agent|robot|LLM|machine learning/i.test(o.title)) s += 4;
-  if (o.srcs?.includes('scout')) s += 4;
-  if (o.rolling && !o.deadline) s -= 12; // always there, so never urgent
-  if (/meetup|series|monthly|weekly|info session|workshop|\blearn (how )?to\b|\blab\b|social|mixer|demo (day|night)/i.test(o.title)) s -= 14;
-  if (!o.rolling && !(o.deadline && o.deadline < now + 30 * DAY) && !(o.opened > now - 14 * DAY)) s -= 14; // open for a while, nothing pressing
+  if (/ambassador|campus lead|student rep/i.test(`${o.title} ${o.note || ''}`)) s -= 14; // a badge, not a door
+  if (o.rolling && !o.deadline && !v) s -= 12; // always there, so never urgent
+  if (o.kind !== 'event' && /meetup|series|monthly|weekly|info session|workshop\b(?!\))|\blearn (how )?to\b|\blab\b|social|mixer|demo (day|night)/i.test(o.title) && !v) s -= 14;
+  if (!v && o.kind !== 'event' && !o.rolling && !(o.deadline && o.deadline < now + 30 * DAY) && !(o.opened > now - 14 * DAY)) s -= 14; // open for a while, nothing pressing
   // Being early pays most where many apply, so an unknown host gets less of it.
-  const full = tiers[0] === 'S' || tiers[0] === 'A' || o.prize >= 25_000;
-  const news = fresh(o.opened, now) || (o.found > now - DAY ? 8 : 0);
-  return Math.round(s + news * (full ? 1 : 0.4) + soon(o.deadline, now));
+  const full = o.t === 'S' || o.t === 'A' || o.prize >= 25_000;
+  const news = o.kind === 'event' ? 0 : fresh(o.opened, now) || (o.found > now - DAY ? 8 : 0);
+  if (o.status === 'opens soon') s -= 30; // nothing to do yet
+  return Math.round(s + news * (full ? 1 : 0.4) + soon(o.deadline, now) + unfit(o));
 }
+
+/** What the posting itself asks for (fit.mjs) and what the school year allows: open, not open, or only at a price. */
+const unfit = (o) => (o.fit?.no ? -200 : 0) + (o.fit?.price ? -30 : 0) + (!o.clash ? 0 : o.clash.days > 21 ? -30 : -4);
+
+/** A full-time program in person that starts while school is on: how many days of the term are left then. */
+export function clash(o, cfg) {
+  if (!o.start || o.mode === 'online' || o.watch?.part || !['fellowship', 'residency', 'program', 'internship'].includes(o.kind) || /part-time/i.test(o.note || '')) return null;
+  const term = (cfg.terms || []).find(([a, b]) => o.start >= Date.parse(a) && o.start < Date.parse(b));
+  return term ? { days: Math.ceil((Date.parse(term[1]) - o.start) / DAY), end: term[1] } : null;
+}
+
+const abroad = (o) => o.mode !== 'online' && /\b(UK|England|London|Cambridge, UK|Oxford|Germany|France|Portugal|Czech|China|Beijing|Singapore|Korea|Seoul|India|Canada|Montr|Toronto|Australia|Asia|Europe|Tokyo|Japan)\b/i.test(o.city || '');
 
 /** Just opened is worth the most: applying on the first day is the edge. */
 export function fresh(t, now) {
@@ -83,22 +137,56 @@ function soon(t, now) {
   return d < 0 ? 0 : d <= 1.5 ? 28 : d <= 3 ? 14 : d <= 7 ? 10 : d <= 14 ? 5 : 0;
 }
 
+const OFF = /research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
+const SIDE = /thin film|risk manag|chemist|biolog|synthesis|optics|photonic|wet lab|validation|verification|steering|chassis|\bGTM\b|business (systems|process|operations)|materials|quality|test eng|\bERP\b|support|compliance|policy/i; // real, but not what one would drop everything for
+
 /** The best open internships out of the job radar's own data. `skip(job)` hides what is already handled. */
 export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
-  const out = [], perCo = new Map();
+  const out = [], perCo = new Map(), ever = new Set((cfg.evergreen || []).map((n) => n.toLowerCase()));
   for (const j of jobs) {
-    if (j.st !== 'open' || !j.tr || !/us|remote|^$/.test(j.rg || '') || /phd|mba|ms/.test(j.dg || '')) continue;
+    if (j.st !== 'open' || j.k?.includes('prog') || !/us|remote|^$/.test(j.rg || '') || /phd|mba|ms/.test(j.dg || '')) continue;
+    const stays = ever.has((j.c || '').toLowerCase()); // from these few, an opening counts for as long as it is open
+    if (!j.tr && !stays) continue;
     if (!/2027|^Summer$|^$/.test(j.s || '') || !j.k?.some((k) => ['swe', 'ai', 'quant'].includes(k)) || skip(j)) continue;
-    if (/program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i.test(j.t)) continue;
-    const at = j.pa || j.fs, age = (now - at) / DAY;
-    if (age > 21) continue;
+    if (OFF.test(j.t)) continue;
+    const known = j.lv || j.pa || (j.b ? 0 : j.fs), at = known || j.fs, age = (now - at) / DAY;
+    if (age > 21 && !(stays && (/^Summer 2027$|^$/.test(j.s || '')))) continue;
     const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = near || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
     if ((j.l || []).length && !where) continue;
-    const base = (j.tr === 'S' ? 58 : 42) + (near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (/software|machine learning|\bML\b|research (eng|sci|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics/i.test(j.t) ? 8 : -6);
-    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: at, base, t: j.tr, srcs: ['radar'], prize: 0 });
+    const core = /software|machine learning|\bML\b|research (eng|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics|full.?stack|backend|infrastructure/i.test(j.t);
+    const base = (j.tr === 'S' || stays ? 58 : 42) + (near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0); // a posting that has been up for a year may never be read
+    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : ''), srcs: ['radar'], prize: 0, note: age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
   }
-  out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || b.opened - a.opened);
-  return out.filter((o) => { const n = (perCo.get(o.org) || 0) + 1; perCo.set(o.org, n); return n <= 2; }).slice(0, 30);
+  out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || (b.opened || 0) - (a.opened || 0));
+  const roles = new Set(); // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role
+  return out.filter((o) => {
+    const co = normCompany(o.org).slice(0, 7), role = `${co}|${[...new Set(normName(o.title).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of)$/.test(w)).sort().join(' ')}`;
+    if (roles.has(role)) return false;
+    roles.add(role);
+    const n = (perCo.get(co) || 0) + 1; perCo.set(co, n); return n <= 2;
+  }).slice(0, 60);
+}
+
+/** Fellowships, residencies and research programs from the same boards: what the job radar threw away until 2026-12-24. */
+export function boardPrograms(jobs, cfg, skip = () => false, now = Date.now()) {
+  const out = [];
+  for (const j of jobs) {
+    const kind = programKind(j.t);
+    if (j.st !== 'open' || !kind || /phd|mba|ms/.test(j.dg || '') || skip(j)) continue;
+    const near = (j.l || []).find((l) => isNear(l, cfg.near)), us = /us|remote|^$/.test(j.rg || '');
+    if (!us && !near) continue;
+    if (j.s && !/2027|^Summer$/.test(j.s)) continue;
+    const known = j.lv || j.pa || (j.b ? 0 : j.fs);
+    out.push({ title: j.t.toLowerCase().includes(j.c.toLowerCase()) ? j.t : `${j.c}: ${j.t}`, kind, org: j.c, url: j.u, start: null, end: null, city: near || (j.l || []).find((l) => /us|remote|united states/i.test(l)) || (j.l || [])[0] || '', country: 'US', mode: '', deadline: null, opened: known || null, rolling: true, prize: 0, src: 'radar', jid: j.id, hosts: [], tier: j.tr || 'B', note: 'On its own job board', say: '' });
+  }
+  // one line per program, however many cities or teams it is posted for: "AIML Resident - Siri Speech", "AIML Resident - …"
+  const seen = new Map();
+  for (const o of out.sort((a, b) => (b.opened || 0) - (a.opened || 0))) {
+    const k = `${o.org}|${normName(o.title.split(/\s[-–—]\s|,\s|\s\(/)[0]).replace(/\b(ml|ai|research|researcher)\b/g, '')}`, one = seen.get(k);
+    if (!one) { seen.set(k, o); continue; }
+    o.drop = true; one.teams = (one.teams || 1) + 1; one.note = `${one.teams} teams are looking`; one.title = one.title.split(/\s[-–—]\s/)[0];
+  }
+  return out.filter((o) => !o.drop);
 }
 
 /** Greedy by score, but a glance should not be four of the same thing. */

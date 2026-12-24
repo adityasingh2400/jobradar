@@ -65,21 +65,27 @@ Add a company: put its board in `config/seeds.json` (or just wait; any company t
 
 ## Opportunity radar
 
-Hackathons, fellowships, residencies and programs, ranked together with the best internships from the job radar.
+Hackathons, fellowships, residencies, research programs, workshops and events, ranked together with the best internships
+from the job radar. Three things count: where it leads, whether one can apply right now, and how soon that ends. What leads
+to a lab stays near the top for as long as it is open.
 
 | Path | What |
 |---|---|
-| `config/opps.json` | what to search, big names and their tiers, flagship programs to watch, the X searches |
+| `config/opps.json` | what to search, big names and their tiers, programs to watch (with dates read on their pages, and when the next round should open), school terms, the X searches |
 | `radar/opps/collect.mjs` | collectors: Luma, MLH, Devpost, Cerebral Valley, watched pages |
+| `radar/opps/sources.mjs` | more: aisafety.com, paper deadlines of conference workshops (OpenReview), the labs' own calendars, Apart's research sprints, Hacker News' "Who is hiring?", single postings |
+| `radar/opps/fit.mjs` | reads the postings near the top once: only for doctoral students? a leave of absence needed? |
 | `radar/opps/mail_links.py` | public event links found in recent mail (pattern matching only, invite tokens stripped) |
 | `radar/opps/xweb.mjs` | X searches in a Chrome of its own, signed in once by hand; read only, light, stops for a day if X objects |
 | `radar/opps/scout.mjs` | once a day, Claude with web search only: posts, newsletters, niche groups; every find needs evidence |
-| `radar/opps/rank.mjs` | merge, score, pick |
+| `radar/opps/rank.mjs` | merge, score, pick; what should open next; programs that start in the middle of a term say so |
+| `test/recall.json` | things it should know. `recall` says which it misses: add whatever turns up elsewhere first |
 | `widget/` | the iPhone widget that reads `top.json` from the `opps` branch |
 
 ```bash
 mac/install-opps.sh                              # run every 10 minutes, each source at its own pace
-node radar/opps/run.mjs show                     # today's ranking
+node radar/opps/run.mjs show                     # today's ranking (--all for the long list)
+node radar/opps/run.mjs recall                   # of the things it should know, which does it miss?
 node radar/opps/run.mjs done "TreeHacks"         # applied or not wanted: leave it out
 node radar/opps/run.mjs x-login                  # sign in to X, once
 node test/opps.test.mjs

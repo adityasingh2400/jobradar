@@ -5,24 +5,28 @@
 //   node radar/opps/run.mjs x [--force] read the X searches now        x-login   sign in to X once, by hand
 //   node radar/opps/run.mjs scout       run the Claude scout now            quick     check the waiting leads now
 //   node radar/opps/run.mjs done "TreeHacks"   applied or not wanted: leave it out from now on (kept on this Mac)
-//   node radar/opps/run.mjs show        print today's ranking          --dry     never publish
+//   node radar/opps/run.mjs read        read the postings at the top now: who may apply?
+//   node radar/opps/run.mjs recall [file]      which of a list of things it should know does it miss?
+//   node radar/opps/run.mjs show [--all] print today's ranking          --dry     never publish
 // Published to the `opps` branch: top.json (small, for the widget) and opps.json (everything).
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DataStore } from '../store.mjs';
 import * as C from './collect.mjs';
+import * as M from './sources.mjs';
 import * as R from './rank.mjs';
+import { readFits } from './fit.mjs';
 import { readX, login } from './xweb.mjs';
 import * as S from './scout.mjs';
-import { DAY, announces, cleanUrl, normName } from './lib.mjs';
+import { DAY, announces, cleanUrl, linkKey, normName, postId } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'config/opps.json'), 'utf8'));
-const HOME = process.env.HOME, DIR = join(HOME, '.jobradar', 'opps-state');
+const HOME = process.env.HOME, DIR = process.env.OPPS_STATE || join(HOME, '.jobradar', 'opps-state');
 const [cmd = 'show'] = process.argv.slice(2), has = (f) => process.argv.includes(`--${f}`);
 mkdirSync(DIR, { recursive: true });
 const load = (n, d) => { try { return JSON.parse(readFileSync(join(DIR, n), 'utf8')); } catch { return d; } };
@@ -35,26 +39,49 @@ const HOUR = 3_600_000;
 const times = load('times.json', {});
 const due = (name, hours) => { if (Date.now() - (times[name] || 0) < hours * HOUR - 2 * 60_000) return false; times[name] = Date.now(); save('times.json', times); return true; };
 
-/** What he already applied to or dismissed. It stays on this Mac: it only decides what is left out. */
+/**
+ * What he already applied to or dismissed. It stays on this Mac: it only decides what is left out.
+ *   the tracker      his pipeline in the web app (a private repository)
+ *   applied.json     what the application logs say, written here by the tool that files the applications
+ *   done.json        what he waved off with `done`
+ */
 function handled() {
   if (due('tracker', 0.5)) try {
     const t = JSON.parse(run('gh', ['api', '-H', 'Accept: application/vnd.github.raw', 'repos/adityasingh2400/jobradar-tracker/contents/tracker.json']));
     const ids = new Set(Object.keys(t.dismissed || {})), titles = new Set();
-    for (const i of Object.values(t.items || {})) if (i.status !== 'To Apply') { ids.add(i.jobId || i.id); ids.add(cleanUrl(i.link)); titles.add(`${i.company}|${i.title}`.toLowerCase()); }
+    for (const i of Object.values(t.items || {})) if (i.status !== 'To Apply') { ids.add(i.jobId || i.id); ids.add(linkKey(i.link)); titles.add(`${i.company}|${i.title}`.toLowerCase()); }
     save('handled.json', { ids: [...ids], titles: [...titles] });
   } catch (e) { log('tracker not read, using the last copy:', e.message.slice(0, 80)); }
-  const h = load('handled.json', { ids: [], titles: [] }), ids = new Set(h.ids), titles = new Set(h.titles);
-  return (j) => ids.has(j.id) || ids.has(cleanUrl(j.u)) || titles.has(`${j.c}|${j.t}`.toLowerCase());
+  const h = load('handled.json', { ids: [], titles: [] }), a = load('applied.json', { ids: [], names: [] });
+  const ids = new Set([...h.ids, ...a.ids]), titles = new Set(h.titles), done = load('done.json', []);
+  const names = [...done, ...(a.names || [])].filter((n) => n.length > 3), squash = (s) => normName(s).replace(/ /g, '');
+  return {
+    job: (j) => ids.has(j.id) || ids.has(linkKey(j.u)) || titles.has(`${j.c}|${j.t}`.toLowerCase()),
+    opp: (o) => ids.has(oppId(o)) || ids.has(linkKey(o.url)) || [o.title, o.watch?.n].filter(Boolean).some((t) => names.some((n) => ` ${normName(t)} `.includes(` ${n} `) || (n.length > 8 && squash(t).startsWith(squash(n))))),
+  };
 }
 
-function radarJobs() {
-  const p = join(HOME, '.jobradar', 'data', 'jobs.json'); // the job runner's own working copy
-  return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : [];
+/**
+ * The job radar's postings. Its own working copy only counts while that runner is at work: on battery it pauses, GitHub
+ * sweeps instead, and the copy on this Mac goes stale. Then the published list is read, at most every 20 minutes.
+ */
+async function freshJobs() {
+  const own = join(HOME, '.jobradar', 'data', 'jobs.json'), copy = join(DIR, 'jobs.json');
+  const age = (p) => (existsSync(p) ? Date.now() - statSync(p).mtimeMs : Infinity);
+  if (age(own) < HOUR / 3) return own;
+  if (age(copy) > HOUR / 3) try {
+    const r = await fetch(`https://raw.githubusercontent.com/${cfg.repo}/data/jobs.json`, { signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const t = await r.text(); JSON.parse(t); writeFileSync(copy, t);
+  } catch (e) { log('live job list not read:', e.message.slice(0, 80)); }
+  return age(own) < age(copy) ? own : copy;
 }
+let jobsAt = '';
+const radarJobs = () => (jobsAt && existsSync(jobsAt) ? JSON.parse(readFileSync(jobsAt, 'utf8')) : []);
 
 /** all = every source in full. Otherwise only what is due: the big names and the flagship pages often, the long lists every 3 hours. */
 async function collect(all = true) {
-  const status = {}, cache = load('luma.json', {}), jobs = [];
+  const status = {}, cache = load('luma.json', {}), seen = load('luma-calendars.json', {}), jobs = [];
   if (all || due('mail', 1)) try { const m = JSON.parse(run('/usr/bin/python3', [join(ROOT, 'radar/opps/mail_links.py'), '4'])); status.mail = m.length; save('mail-links.json', m); } catch (e) { status.mail = 'failed: ' + e.message.slice(0, 80); }
   // Programs the CS department forwards to its undergraduates: each one is looked at once, by the next quick check.
   if (all || due('campus', 3)) try {
@@ -74,11 +101,19 @@ async function collect(all = true) {
     } catch (e) { status[name] = 'failed: ' + e.message.slice(0, 120); }
   })());
   const full = due('full', 3) || all;
-  if (full || due('luma', 0.5)) step('luma', !full, () => C.luma(cfg, { cache, links, quick: !full }));
+  if (full || due('luma', 0.5)) step('luma', !full, () => C.luma(cfg, { cache, links, quick: !full, seen }));
   if (full || due('cerebralvalley', 0.5)) step('cerebralvalley', false, () => C.cerebralValley(cfg));
   if (full || due('devpost', 1)) step('devpost', !full, () => C.devpost(cfg, full ? {} : { pages: 1 }));
   if (full) step('mlh', false, () => C.mlh(cfg));
+  if (full) step('aisafety', false, () => M.aiSafety(cfg));
+  if (all || due('apart', 6)) step('apart', false, () => M.sprints());
+  if (all || due('hn', 12)) step('hn', false, () => M.hiring(cfg));
+  const venues = load('openreview.json', {});
+  if (all || due('openreview', 6)) step('openreview', false, () => M.workshops(cfg, { cache: venues }).finally(() => save('openreview.json', venues)));
+  if (all || due('posts', 0.5)) jobs.push(M.postings(cfg).then((p) => { const old = load('posts.json', {}); for (const [k, v] of Object.entries(p)) if (v) old[k] = v; save('posts.json', old); status.posts = Object.values(p).filter((v) => v === 'open').length + ' open'; }));
   await Promise.all(jobs);
+  if (all || due('lumacal', 1)) { step('lumacal', false, () => M.calendars(cfg, { seen })); await jobs.at(-1); } // after the search, which finds new calendars
+  if (Object.keys(seen).length) save('luma-calendars.json', seen);
   for (const [k, v] of Object.entries(cache)) if (Date.now() - v.at > 40 * DAY) delete cache[k];
   if (jobs.length) save('luma.json', cache);
 
@@ -86,11 +121,14 @@ async function collect(all = true) {
   save('pages.json', pages);
   if (w.opened.length) {
     const now = Date.now();
-    save('drops.json', [...w.opened.map((p) => { const x = cfg.watch.find((v) => v.n === p.name); return { title: x.n, kind: x.k, org: x.org, url: p.url, city: x.city, mode: '', opened: now, deadline: p.deadline, note: 'Applications just opened', src: 'watch', prize: 0, hosts: [], tier: x.t }; }), ...load('drops.json', []).filter((d) => now - d.opened < 21 * DAY)]);
+    save('drops.json', [...w.opened.map((p) => { const x = cfg.watch.find((v) => v.n === p.name); return { title: x.n, kind: x.k, org: x.org, url: p.url, city: x.city, mode: x.city === 'Remote' ? 'online' : '', opened: now, deadline: p.deadline, start: p.start, note: 'Applications just opened', src: 'watch', prize: 0, hosts: [], tier: x.t }; }), ...load('drops.json', []).filter((d) => now - d.opened < 21 * DAY)]);
     addLeads(w.opened.map((p) => ({ ...p, why: 'just opened' })));
     log('JUST OPENED:', w.opened.map((p) => p.name).join(', '));
   }
   addLeads(w.changed.filter((p) => p.tier !== 'B').map((p) => ({ ...p, why: 'page changed' })));
+  // A page that reads as open and is on no list: found that way when it was added, or missed since. One look settles it.
+  const ask = R.unsure(cfg, pages, new Set(everything().map((o) => o.watch?.n).filter(Boolean))).sort((a, b) => (b.v || 0) - (a.v || 0)).slice(0, 4);
+  if (ask.length) { for (const x of ask) pages[x.n].asked = Date.now(); save('pages.json', pages); addLeads(ask.map((x) => ({ name: x.n, url: x.apply || x.u, page: x.u, text: pages[x.n].sig?.replace(/\n/g, ' ').slice(0, 600) || '', why: 'page says open' }))); }
   const news = [...w.opened, ...w.changed], pending = load('changed.json', []).filter((c) => !news.some((n) => n.name === c.name));
   save('changed.json', [...news, ...pending].slice(0, 40));
   status.watch = `${w.read} read` + (w.opened.length ? `, ${w.opened.length} OPENED` : '') + (w.changed.length ? `, changed: ${w.changed.map((c) => c.name).join(', ')}` : '') + (w.errors.length ? `, failed: ${w.errors.join(' ; ')}` : '');
@@ -105,33 +143,52 @@ function addLeads(list) {
   save('leads.json', [...list.map((l) => ({ at: now, ...l })), ...load('leads.json', []).filter((l) => !names.has(l.name) && now - l.at < 2 * DAY)].slice(0, 30));
 }
 
-function rank() {
-  const now = Date.now();
+const LISTS = ['aisafety', 'openreview', 'lumacal', 'apart', 'hn', 'luma', 'cerebralvalley', 'devpost', 'mlh'];
+/** Every opportunity that is alive, from everywhere, one entry each: before anything he handled is taken out. */
+function everything(now = Date.now()) {
   const scout = load('found.json', []).filter((o) => R.alive(o, now) && (!o.rolling || now - o.found < 45 * DAY));
-  const rolling = cfg.watch.filter((w) => w.rolling).map((w) => ({ title: w.n, kind: w.k, org: w.org, url: w.apply || w.u, city: w.city, mode: '', rolling: true, note: w.note || '', src: 'watch', prize: 0, hosts: [] }));
-  const done = load('done.json', []);
-  const lists = ['luma', 'cerebralvalley', 'devpost', 'mlh'].map((n) => load(`last-${n}.json`, []));
-  const opps = R.merge([scout, load('drops.json', []), ...lists, rolling], cfg, now).filter((o) => !done.some((d) => ` ${normName(o.title)} `.includes(` ${d} `)));
-  const jobs = R.internships(radarJobs(), cfg, handled(), now);
+  const pages = load('pages.json', {}), drops = load('drops.json', []).map((d) => ({ ...d, start: d.start || pages[d.title]?.start || null }));
+  return R.merge([scout, drops, R.fromWatch(cfg, load('posts.json', {}), now, pages), R.boardPrograms(radarJobs(), cfg, () => false, now), ...LISTS.map((n) => load(`last-${n}.json`, []))], cfg, now);
+}
+
+function rank() {
+  const now = Date.now(), mine = handled();
+  const opps = everything(now).filter((o) => !mine.opp(o));
+  const have = new Set(opps.map((o) => postId(o.url)).filter(Boolean));
+  const jobs = R.internships(radarJobs(), cfg, (j) => have.has(postId(j.u) || j.id) || mine.job(j), now);
   // Devpost and Cerebral Valley give no date, but what was not in their lists an hour ago is new. (Luma's search comes and
   // goes, and MLH lists an event long before one can apply, so for those two it would prove nothing.)
-  const first = load('first.json', {});
-  first.since ??= now;
+  const first = load('first.json', {}), fits = load('fits.json', {});
+  first.since ??= now; first.src ??= { devpost: first.since, cerebralvalley: first.since };
   const all = [...opps, ...jobs].map((o) => {
     const name = `${normName(o.title)}|${o.start ? Math.round(o.start / DAY) : ''}`;
     o.first = first[o.url] = first[name] = Math.min(first[o.url] ?? now, first[name] ?? now);
+    for (const x of o.srcs) first.src[x] ??= now; // the first look at a source shows what is already there, not what is new
     if (o.opened) o.opened = Math.min(o.opened, o.first); // a cover changed later does not make it new again
-    else if (o.first > first.since && o.srcs.every((x) => x === 'devpost' || x === 'cerebralvalley')) o.opened = o.first;
+    else if (o.first > Math.max(first.since, ...o.srcs.map((x) => first.src[x])) + HOUR && o.srcs.every((x) => ['devpost', 'cerebralvalley', 'aisafety', 'lumacal', 'apart'].includes(x))) o.opened = o.first;
+    if (!o.watch) o.fit = fits[o.jid || o.url]; // what is on the watchlist was read by hand
+    o.clash = R.clash(o, cfg);
     o.score = R.score(o, cfg, now); return o;
-  }).sort((a, b) => b.score - a.score);
+  }).filter((o) => o.score > 0).sort((a, b) => b.score - a.score);
   save('first.json', first);
   return all;
 }
 
+/** Before a posting from a job board makes the front page, its own text is read once: may an undergraduate apply at all? */
+async function readTop(max) {
+  const fits = load('fits.json', {}), r = await readFits(rank().filter((o) => o.jid && !o.watch).slice(0, 60), fits, { grad: `${cfg.grad}-06`, max });
+  save('fits.json', fits);
+  const no = Object.values(fits).filter((f) => f.no).length;
+  if (r.todo) log(`read ${r.read} of ${r.todo} postings; ${no} known are not for undergraduates`);
+}
+
 const ago = (t) => { const h = (Date.now() - t) / HOUR; return h < 1 ? '<1h ago' : h < 48 ? `${Math.floor(h)}h ago` : `${Math.floor(h / 24)}d ago`; };
 const money = (n) => (n >= 1e6 ? `$${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : n ? `$${n}` : '');
+const dayOf = (t) => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
 function why(o) {
-  if (o.kind === 'internship') { const d = Math.floor((Date.now() - o.opened) / DAY); return d < 1 ? 'Posted today' : d === 1 ? 'Posted yesterday' : `Posted ${d} days ago`; }
+  if (o.fit?.price) return o.fit.price;
+  if (o.clash?.days > 21) return `Full time from ${dayOf(o.start)}, during the quarter`;
+  if (o.kind === 'internship' && !o.note) { const d = Math.floor((Date.now() - o.opened) / DAY); return d < 1 ? 'Posted today' : d === 1 ? 'Posted yesterday' : `Posted ${d} days ago`; }
   const note = (o.note || '').replace(/\b(due|closes) in \d+ days?\.?\s*/i, '');
   const by = o.host && !`${o.title} ${o.org}`.toLowerCase().includes(o.host.toLowerCase()) ? `With ${o.host}` : '';
   if (!['hackathon', 'competition'].includes(o.kind)) return note || by || (o.prize ? money(o.prize) : '');
@@ -161,17 +218,23 @@ function names(o, max = 24) {
   const best = field.find((p) => !/^(software|research|engineer(ing)?|AI\/ML|machine learning( engineer)?)$/i.test(p)) || field[0] || 'Software';
   return { head, sub: cut(best, max) };
 }
-const slim = (o) => ({ id: createHash('sha1').update(o.url).digest('hex').slice(0, 10), ...names(o), short: short(o, 44), opened: o.opened || 0, posted: o.kind === 'internship' ? o.opened : 0, title: o.title.slice(0, 90), kind: o.kind, org: o.org || '', url: o.url, city: o.mode === 'online' ? 'Online' : (o.city || '').replace(/^San Francisco Bay Area$/, 'Bay Area').replace(/, (California|Calif|CA|USA?|United States)\b.*/, '').slice(0, 40), start: o.start || 0, deadline: o.deadline || 0, rolling: !!o.rolling, prize: ['hackathon', 'competition'].includes(o.kind) ? o.prize || 0 : 0, why: why(o).slice(0, 60), tier: o.t || o.tier || '', score: o.score, first: o.first });
+const oppId = (o) => createHash('sha1').update(o.url).digest('hex').slice(0, 10);
+const slim = (o) => ({ id: oppId(o), ...names(o), short: short(o, 44), opened: o.opened || 0, posted: o.kind === 'internship' ? o.opened : 0, title: o.title.slice(0, 90), kind: o.kind, org: o.org || '', url: o.url, city: o.mode === 'online' ? 'Online' : (o.city || '').replace(/^San Francisco Bay Area$/, 'Bay Area').replace(/, (California|Calif|CA|USA?|United States)\b.*/, '').slice(0, 40), start: o.start || 0, deadline: o.deadline || 0, rolling: !!o.rolling, prize: ['hackathon', 'competition'].includes(o.kind) ? o.prize || 0 : 0, why: why(o).slice(0, 60), tier: o.t || o.tier || '', score: o.score, first: o.first });
+
+/** What to expect next, for the web page: a name, about when, and how that is known. */
+const next = (listed) => R.expected(cfg, listed).map((w) => ({ name: w.n, kind: w.k, org: w.org || '', about: Date.parse(w.expect + 'T17:00:00Z'), say: w.say || '', url: w.apply || w.u, tier: w.t || '' }));
 
 function publish(all, status) {
-  const now = Date.now(), old = load('top.json', {});
+  const now = Date.now(), old = load('top.json', {}), pages = load('pages.json', {});
+  // A page that cannot be read for a day and a half is a blind spot: say so, or it looks like "nothing opened".
+  const blind = cfg.watch.filter((w) => !w.nofetch && pages[w.n]?.err > 3 && now - (pages[w.n].ok || 0) > 1.5 * DAY).map((w) => w.n);
   const top = R.pick(all.filter((o) => o.score >= 40), 12).map(slim);
   const soon = all.filter((o) => o.deadline && o.deadline - now < 14 * DAY && o.score >= 55).sort((a, b) => a.deadline - b.deadline).slice(0, 8).map(slim);
   const fresh = all.filter((o) => o.opened > now - 3 * DAY && o.score >= 60).sort((a, b) => b.opened - a.opened).slice(0, 20).map(slim);
   const key = createHash('sha1').update(JSON.stringify([top, soon, fresh].map((l) => l.map(({ score, why, ...o }) => o)))).digest('hex');
   if (!has('dry') && key === old.key && now - old.at < 3 * HOUR) return; // nothing new to say
-  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), status, items: all.slice(0, 300).map((o) => ({ ...slim(o), srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
-  if (has('dry')) { log('dry run, not published'); return; }
+  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), status, blind, next: next(new Set(all.map((o) => o.watch?.n).filter(Boolean))), items: all.slice(0, 300).map((o) => ({ ...slim(o), say: o.say || undefined, srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
+  if (has('dry')) { for (const [n, v] of Object.entries(files)) writeFileSync(join(DIR, `dry-${n}`), v); log('dry run, not published'); return; }
   const store = new DataStore({ dir: join(HOME, '.jobradar', 'opps-data'), remote: `https://github.com/${cfg.repo}.git`, branch: cfg.branch, log });
   store.ensure();
   for (let i = 0; i < 3; i++) { store.pull(); const r = store.publish(files, `opps ${new Date(now).toISOString().slice(0, 16)}`); if (!r.conflict) { save('top.json', { at: now, key, top, soon, fresh }); log('published', r.sha?.slice(0, 7), `${top.length} top, ${all.length} in all`); return; } }
@@ -228,6 +291,21 @@ async function doScout() {
   for (const d of dropped) log('  dropped', d);
 }
 
+/** The test that matters: of the things a good radar should know, which does it have, where do they stand, and which are missing? */
+function recall(file = join(ROOT, 'test/recall.json')) {
+  const want = JSON.parse(readFileSync(file, 'utf8')).items, all = everything(), order = rank(), soon = R.expected(cfg, new Set());
+  let have = 0;
+  for (const w of want) {
+    const key = linkKey(w.u || ''), name = normName(w.n);
+    const hit = all.find((o) => (key && linkKey(o.url) === key) || ` ${normName(o.title)} `.includes(` ${name} `) || o.watch?.n === w.n), i = hit ? order.findIndex((o) => o.url === hit.url) : -1;
+    const next = !hit && soon.find((x) => x.n === w.n || normName(x.n).includes(name)), job = !hit && !next && radarJobs().find((j) => j.st === 'open' && (postId(w.u || '') ? j.id === postId(w.u) : j.u === w.u));
+    const say = hit ? (i < 0 ? 'known, already handled' : `number ${i + 1} of ${order.length}`) : next ? `expected ${next.expect}` : job ? 'in the job radar' : 'MISSING';
+    if (say !== 'MISSING') have++;
+    console.log(`${say.padEnd(26)} ${w.n}${hit?.srcs ? '  [' + hit.srcs.join('+') + ']' : ''}`);
+  }
+  console.log(`\n${have} of ${want.length} known`);
+}
+
 /** One writer at a time: the LaunchAgent and a run by hand share the state. */
 function lock() {
   const p = join(DIR, 'lock');
@@ -241,24 +319,28 @@ function lock() {
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
 
 const status = { at: new Date().toISOString() };
+if (cmd !== 'x-login') jobsAt = await freshJobs();
 if (cmd === 'x-login') process.exit((await login()) ? 0 : 1);
-if (cmd !== 'show' && !lock()) { if (cmd !== 'auto') console.error('Another run is at work. Try again in a few minutes.'); process.exit(cmd === 'auto' ? 0 : 1); }
+if (!['show', 'recall'].includes(cmd) && !lock()) { if (cmd !== 'auto') console.error('Another run is at work. Try again in a few minutes.'); process.exit(cmd === 'auto' ? 0 : 1); }
 if (cmd === 'done') {
   const n = normName(process.argv.slice(3).filter((a) => !a.startsWith('--')).join(' '));
   if (n.length < 4) { console.error('Say which one, in a word or two of its title.'); process.exit(1); }
   save('done.json', [...new Set([...load('done.json', []), n])]); console.log(`"${n}" is left out from now on.`); publish(rank(), status);
-} else if (cmd === 'x') await doX(has('force'));
+} else if (cmd === 'recall') recall(process.argv[3]);
+else if (cmd === 'read') await readTop(60);
+else if (cmd === 'x') await doX(has('force'));
 else if (cmd === 'scout') { await doScout(); publish(rank(), status); }
 else if (cmd === 'quick') { await doQuick(true); publish(rank(), status); }
-else if (cmd === 'collect') { Object.assign(status, await collect()); publish(rank(), status); }
+else if (cmd === 'collect') { Object.assign(status, await collect()); await readTop(60); publish(rank(), status); }
 else if (cmd === 'auto') {
   status.x = await doX(false);
   Object.assign(status, await collect(false));
+  await readTop(12);
   publish(rank(), status); // what the collectors saw goes out first, then Claude looks closer
   try { await doQuick(false); } catch (e) { log('quick check failed:', e.message); }
   if (Date.now() - load('scout.json', { at: 0 }).at > 20 * HOUR && due('scout', 3)) { try { await doScout(); } catch (e) { status.scout = e.message; log('scout failed:', e.message); } }
   status.scout ??= new Date(load('scout.json', { at: 0 }).at).toISOString();
   publish(rank(), status);
 } else {
-  for (const o of R.pick(rank(), 16)) console.log(String(o.score).padStart(4), o.kind.padEnd(11), (o.t || ' ').padEnd(2), o.title.slice(0, 62).padEnd(63), (o.org || '').slice(0, 22).padEnd(23), (o.mode === 'online' ? 'Online' : o.city || '').slice(0, 20).padEnd(21), (o.opened ? 'opened ' + ago(o.opened) : '').padEnd(15), (o.deadline ? 'due ' + new Date(o.deadline - DAY / 2).toISOString().slice(0, 10) : o.rolling ? 'rolling' : '').padEnd(14), '|', why(o), '|', o.srcs.join('+'));
+  for (const o of has('all') ? rank().slice(0, 120) : R.pick(rank(), 16)) console.log(String(o.score).padStart(4), o.kind.padEnd(11), (o.t || ' ').padEnd(2), o.title.slice(0, 62).padEnd(63), (o.org || '').slice(0, 22).padEnd(23), (o.mode === 'online' ? 'Online' : o.city || '').slice(0, 20).padEnd(21), (o.opened ? 'opened ' + ago(o.opened) : '').padEnd(15), (o.deadline ? 'due ' + new Date(o.deadline - DAY / 2).toISOString().slice(0, 10) : o.rolling ? 'rolling' : '').padEnd(14), '|', why(o), '|', o.srcs.join('+'));
 }
