@@ -2,6 +2,7 @@
 //   no       only for doctoral (or graduate) students, people already done with college, or people not in college
 //   price    students need a leave of absence, or it asks for a graduate degree "or equivalent research"
 //   under    undergraduates are named as welcome
+//   from     it starts in the middle of a term ("available to work full-time starting January")
 //   pay, len, part    "$7,500 a month", "12 weeks", part-time is possible
 // Nothing is guessed: when the text is not readable or not clear, the posting stays as it is.
 
@@ -104,6 +105,16 @@ function oneSchool(l) {
   return names.length === 1 && !/California|Santa Barbara/i.test(names[0]) ? names[0] : '';
 }
 
+// "Slack Research, Undergrad" is a job of interviewing people. The title does not say so, the posting does.
+const USERS = /\b(hiring|seeking|looking for|join(ing)? (us|our team|the team) as|as an?)\b[^.\n]{0,30}\b(user|ux|user experience|market|consumer|policy) research(er)?\b( intern\w*)?/i, BUILDS = /\b(pytorch|software engineer\w*|machine learning engineer\w*|train(ing)? (large )?(language )?models)\b/i;
+const STARTS = /\b(?:start(?:s|ing)?(?: date)?|begin(?:s|ning)?)\b[^.\n]{0,25}\b(january|february|march|april)\b/i;
+/** A full-time internship that can only start between January and April, in the middle of school. */
+function midTerm(text, wants) {
+  if (!/\bfull[- ]time\b|\b40 hours\b/i.test(text)) return '';
+  const l = wants.find((x) => STARTS.test(x) && /\b(must|available|availability|start date|internship (period|work period|dates?)|program (starts|begins))\b/i.test(x) && !/between|cohort|or later|flexible|application|summer|\bmay\b|\bjune?\b/i.test(x));
+  return l ? l.match(STARTS)[1].replace(/^./, (c) => c.toUpperCase()) : '';
+}
+
 /** What the text asks for. `grad` is when he finishes ("2028-06"). */
 export function judge(text, grad = '2028-06') {
   text = text.replace(/[‘’]/g, "'");
@@ -122,16 +133,20 @@ export function judge(text, grad = '2028-06') {
   if (away) return no('Not for people in college', away);
   const one = wants.find(oneSchool);
   if (one) return no(`Only for students of ${oneSchool(one)}`, one);
+  const users = !BUILDS.test(text) && wants.find((l) => USERS.test(l));
+  if (users) return no('User research, not engineering', users);
   const last = latestGrad(text), his = Date.UTC(Number(grad.slice(0, 4)), Number(grad.slice(5)) - 1, 1);
   if (last && last < his - 20 * DAY) return no(`For people who graduate by ${new Date(last).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`);
   const leave = wants.find((l) => LEAVE.test(l) && /student|universit|school|enroll|studies|degree|graduat/i.test(l)); // not the staff benefit
   if (leave) { out.price = 'Students need a leave of absence'; out.line = leave.trim().slice(0, 240); }
   else if (!under && (phd || ms)) { out.price = 'Asks for a graduate degree or equal research'; out.line = (phd || ms).trim().slice(0, 240); }
   if (under2(wants)) out.under = 1;
+  const from = midTerm(text, wants);
+  if (from) out.from = from;
   return out;
 }
 
-export const FIT_RULES = 4; // raise it when postings are read differently
+export const FIT_RULES = 5; // raise it when postings are read differently
 /**
  * Reads the postings near the top that were not read yet, one at a time per site. `cache` is kept by id: what a posting asks
  * for rarely changes, so it is read again after a month. A site that says "too fast" is left alone until the next run.

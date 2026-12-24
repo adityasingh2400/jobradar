@@ -183,7 +183,7 @@ function rank() {
     if (o.opened) o.opened = Math.min(o.opened, o.first); // a cover changed later does not make it new again
     else if (o.first > Math.max(first.since, ...o.srcs.map((x) => first.src[x])) + HOUR && o.srcs.every((x) => ['devpost', 'cerebralvalley', 'aisafety', 'lumacal', 'apart'].includes(x))) o.opened = o.first;
     if (!o.watch) o.fit = fits[o.jid || o.url]; // what is on the watchlist was read by hand
-    o.clash = R.clash(o, cfg);
+    o.clash = o.fit?.from && o.kind === 'internship' ? { days: 60, month: o.fit.from } : R.clash(o, cfg);
     o.score = R.score(o, cfg, now); return o;
   }).filter((o) => o.score > 0).sort((a, b) => b.score - a.score);
   save('first.json', first);
@@ -196,7 +196,7 @@ async function readTop(max) {
   const r = await readFits([...jobs.slice(0, 15), ...list.filter((o) => o.kind !== 'internship'), ...jobs.slice(15)], fits, { grad: `${cfg.grad}-06`, max });
   save('fits.json', fits);
   const no = Object.values(fits).filter((f) => f.no).length;
-  if (r.todo) log(`read ${r.read} of ${r.todo} postings; ${no} known are not for undergraduates`);
+  if (r.todo) log(`read ${r.read} of ${r.todo} postings; ${no} known are not for him`);
 }
 
 const ago = (t) => { const h = (Date.now() - t) / HOUR; return h < 1 ? '<1h ago' : h < 48 ? `${Math.floor(h)}h ago` : `${Math.floor(h / 24)}d ago`; };
@@ -206,7 +206,7 @@ function why(o) {
   if (o.fit?.price) return o.fit.price;
   if (o.group) return `For ${o.group.replace(/^(neurodivergent)$/, '$1 people').replace(/^(skillbridge|military)$/, 'people leaving the military').replace(/^returnship$/, 'people coming back to work').replace(/^veteran$/, 'veterans')}`;
   if (o.later) return `Again on ${o.later.slice(0, 2).map(dayOf).join(' and ')}`;
-  if (o.clash?.days > 21) return `Full time from ${dayOf(o.start)}, during the quarter`;
+  if (o.clash?.days > 21) return `Full time from ${o.clash.month || dayOf(o.start)}, during the quarter`;
   const facts = R.says(o.fit);
   if (o.kind === 'internship' && !o.note) { const d = Math.floor((Date.now() - o.opened) / DAY); return [d < 1 ? 'Posted today' : d === 1 ? 'Posted yesterday' : `Posted ${d} days ago`, o.fit?.pay].filter(Boolean).join(', '); }
   if (o.jid && !o.watch && facts.length) return facts.slice(0, 2).join(', ');

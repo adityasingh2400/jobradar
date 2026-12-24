@@ -167,6 +167,12 @@ assert.equal(said("We're looking for exceptional University of Waterloo co-op st
 for (const t of ['Must be enrolled in an Accredited University as a student.', 'We are looking for students from Stanford University, Duke University and others.', 'Open to students at UC Santa Barbara and the University of California only.', 'Founded at Stanford University, we are looking for curious interns.']) assert.equal(said(t).no, undefined, t);
 assert.match(said('Currently pursuing or recently completed a graduate degree (MS or PhD, or equivalent research experience)').price, /or equal research/);
 assert.equal(said('We raised $30M at a $300M valuation. $5 a month plan.').pay, undefined);
+// a job of interviewing people, and a summer job that starts in January: only the posting says so
+assert.equal(said('We are hiring a User Research Intern for Summer 2027 to help design the future of Slack!').no, 'User research, not engineering');
+assert.equal(said('As a user research engineer you will train models in PyTorch.').no, undefined);
+assert.equal(said('Work with user researchers and designers on new features.').no, undefined);
+assert.equal(said('Internship Work Period: Must be available to work starting January 2026 and full-time during a 10-12 week period.').from, 'January');
+for (const t of ['Internship Work Period: Must be available to work full-time during a 10-12 week period starting May or June.', 'Start dates for this full-time role are typically between January and August 2027.', 'This is a full-time internship. Applications are reviewed starting in January.', 'Must be available to work part-time starting February.']) assert.equal(said(t).from, undefined, t);
 assert.equal(judge('short').read, 0); assert.equal(latestGrad('graduating December 2027 or later'), 0);
 const fits = {}, seenUrls = [], list = ['a', 'b', 'c'].map((x) => ({ jid: x, url: 'https://one.com/' + x }));
 await readFits(list, fits, { grad: '2028-06', now, pause: 0, text: async (u) => { seenUrls.push(u); if (u.endsWith('b')) throw new Error('HTTP 429 slow down'); return 'Must be a current PhD student.' + pad2; } });
