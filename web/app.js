@@ -36,6 +36,7 @@ function ago(ms) {
   return `${Math.floor(d / (30 * DAY))}mo`;
 }
 const agoText = (ms) => (ms == null ? '—' : ago(ms) === 'now' ? 'just now' : `${ago(ms)} ago`);
+const fmtDay = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
 const fmtDur = (ms) => (ms < HOUR ? `${Math.max(1, Math.round(ms / MIN))}m` : ms < 2 * DAY ? `${Math.round(ms / HOUR)}h` : `${Math.round(ms / DAY)}d`);
 const fmtLeft = (ms) => { const m = Math.floor(ms / MIN); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
@@ -391,6 +392,7 @@ function rowHtml(j, i) {
         ${it ? `<span class="tag status" style="${statusStyle(it.status)}">${esc(it.status)}</span>` : ''}
         ${left && !(it && it.status !== 'To Apply') ? `<span class="tag window" title="Apply within 8 hours of posting">⏱ ${esc(fmtLeft(left))} left</span>` : ''}
         ${j.st !== 'open' ? '<span class="tag closed">closed</span>' : ''}
+        ${j.uv ? `<span class="muted" title="Their careers site has not answered the radar since then">last seen open ${fmtDay(j.uv)}</span>` : ''}
         ${j.s ? `<span class="tag">${esc(j.s)}</span>` : ''}
         ${pay ? `<span class="tag pay" title="${esc(pay.title)}">${esc(pay.text)}</span>` : ''}
         ${j._grad ? `<span class="tag grad">${esc(j.dg.toUpperCase())}</span>` : ''}
@@ -554,6 +556,7 @@ function openJob(id) {
       <dt>First seen</dt><dd>${j.b ? '<span class="muted">already open when the radar started watching</span>' : `${fmtDate(j.fs)} <span class="muted">(${agoText(j.fs)})</span>`}</dd>
       ${j.lv && j.lv !== j.fs ? `<dt>Went up</dt><dd>${fmtDate(j.lv)} <span class="muted">(${agoText(j.lv)}, on the employer's board)</span></dd>` : ''}
       ${j.st !== 'open' ? `<dt>Closed</dt><dd>${fmtDate(j.ca)}</dd>` : ''}
+      ${j.uv ? `<dt>Last seen open</dt><dd>${fmtDate(j.uv)} <span class="muted">(their careers site has not answered since, so it may be gone)</span></dd>` : ''}
       ${j.sp ? `<dt>Sponsorship</dt><dd>${esc(j.sp)}</dd>` : ''}
       <dt>Radar id</dt><dd class="mono muted">${esc(j.id)}</dd>
     </dl>

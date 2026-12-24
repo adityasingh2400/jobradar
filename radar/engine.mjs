@@ -16,6 +16,8 @@ const DAY = 24 * HOUR;
 export const RULES_VERSION = 3; // 3: fellowships, residencies and student research programs count too
 const LIVE_GAP = 2 * HOUR;    // a board unpolled for longer than this can't time what appears on it
 const REOPEN_GAP = 12 * HOUR; // gone at least this long, then back: a reopen, not a flaky poll
+const UNREAD = 21 * DAY;      // a posting whose own site refuses us or is down stays this long, marked as unchecked
+const NO_BOARD = new Set([404, 410, 422]); // the board itself is gone, and its postings with it
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const ms = (iso) => {
@@ -99,26 +101,39 @@ export class Engine {
    *   it's closed even if an aggregator still lists it (aggregators lag on removals too).
    * - A source only counts as "open" while it is fresh: complete sources while their instance keeps
    *   answering, partial sources (searches, LinkedIn) until their stale window passes.
+   * - A site we cannot read says nothing about its postings. They stay open with `uv`, the last time
+   *   we did read them, unless a list has dropped them since. (Until 2026-12-24 three days of silence
+   *   closed them, and an outage at iCIMS or a refusal at Workday hid hundreds of open internships.)
    */
   status(j, now = this.now()) {
     let open = false;
     let directOpen = false;
     let directClosed = 0;
     let closedAt = 0;
+    let unread = 0;
+    let dropped = 0;
     for (const [srcId, se] of Object.entries(j.src || {})) {
       const direct = this.adapters.get(srcId)?.direct;
       if (se.o === 1) {
-        const alive = se.c
-          ? now - Math.max(this.inst[se.i]?.ok || 0, se.ls || 0) < 3 * DAY
-          : now - (se.ls || 0) < this.#staleMs(srcId);
-        if (alive) { open = true; if (direct) directOpen = true; } else closedAt = Math.max(closedAt, (se.ls || 0) + this.#staleMs(srcId));
+        const h = this.inst[se.i];
+        const seen = se.c ? Math.max(h?.ok || 0, se.ls || 0) : se.ls || 0;
+        const stale = se.c ? 3 * DAY : this.#staleMs(srcId);
+        const alive = now - seen < stale;
+        if (alive) { open = true; if (direct) directOpen = true; } else {
+          closedAt = Math.max(closedAt, (se.ls || 0) + this.#staleMs(srcId));
+          // Did the site answer long enough after that to be believed about a posting it no longer shows?
+          const read = !h?.fails || NO_BOARD.has(h.code) || (h.ok || 0) - (se.ls || 0) >= stale;
+          if (direct && !read && now - seen < UNREAD) unread = Math.max(unread, seen);
+        }
       } else {
         closedAt = Math.max(closedAt, se.ca || se.ls || 0);
+        dropped = Math.max(dropped, se.ca || 0);
         if (direct && se.c) directClosed = Math.max(directClosed, se.ca || 0);
       }
     }
     if (directClosed && !directOpen) return { st: 'closed', ca: directClosed };
-    return open ? { st: 'open' } : { st: 'closed', ca: closedAt || now };
+    if (open) return { st: 'open' };
+    return unread && dropped <= unread ? { st: 'open', uv: unread } : { st: 'closed', ca: closedAt || now };
   }
 
   // ---------- applying poll results ----------
@@ -374,6 +389,7 @@ export class Engine {
       const s = this.status(j, now);
       j.st = s.st;
       if (s.st === 'closed') j.ca = s.ca; else { delete j.ca; open++; }
+      if (s.uv) j.uv = s.uv; else delete j.uv;
       const r = regionsOf(j.l || []);
       j.rg = Object.keys(r).filter((k) => r[k]).join(',');
       return JSON.stringify(j);

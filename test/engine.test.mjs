@@ -129,6 +129,34 @@ assert.equal(e3.inst['gh:akuna'].suspect, undefined, 'alert clears');
 tick(2); r = notModified(e3);
 assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
 
+// 11b. a site that cannot be read says nothing about its postings: they stay, marked, and are not called closed
+{
+  let t = Date.parse('2026-12-01T00:00:00Z');
+  const D1 = 86_400_000, start = t, en = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => t });
+  const bd = { key: 'gh:quiet', company: 'Quiet' }, ls = { key: 'simplify', company: '' };
+  const fail = (status) => en.applyPoll(A, bd, { error: Object.assign(new Error('HTTP ' + status), { status }) }, t);
+  const listed = (ids) => en.applyPoll(S, ls, { items: ids.map((id) => ({ title: `Software Intern ${id}`, company: 'Quiet', url: `https://quiet.com/?gh_jid=${id}`, intern: true, locations: ['SF'] })), complete: true }, t);
+  en.applyPoll(A, bd, { items: [901, 902, 903].map((id) => job(id, `Software Intern ${id}`)), complete: true }, t);
+  listed([902]);
+  t += D1; fail(429); listed([902]);
+  assert.deepEqual(en.status(en.jobs.get('gh:901')), { st: 'open' }, 'one bad day is nothing');
+  t += 4 * D1; fail(429); listed([]); // the list drops 902 while the site is silent
+  assert.deepEqual(en.status(en.jobs.get('gh:901')), { st: 'open', uv: start });
+  assert.equal(en.status(en.jobs.get('gh:902')).st, 'closed', 'a list dropped it after the site was last read');
+  assert.equal(JSON.parse(en.serialize({ runner: 'test' })['jobs.json']).find((j) => j.id === 'gh:901').uv, start);
+  fail(404); assert.equal(en.status(en.jobs.get('gh:901')).st, 'closed', 'a board that no longer exists takes its postings along');
+  fail(503); t = start + 20 * D1; assert.equal(en.status(en.jobs.get('gh:903')).st, 'open');
+  t = start + 22 * D1; assert.equal(en.status(en.jobs.get('gh:903')).st, 'closed', 'three weeks of silence are enough');
+  // the same for a site we search (Workday): not found in a search counts only when the search was answered
+  const se = { key: 'phenom:hush', company: 'Hush' }, hit = (n) => ({ sid: 'phenom:hush:' + n, title: `Software Intern ${n}`, url: 'https://hush.com/' + n, locations: ['SF'] });
+  const find = (...n) => en.applyPoll(D, se, { items: n.map(hit), complete: false }, t), deny = () => en.applyPoll(D, se, { error: Object.assign(new Error('HTTP 429'), { status: 429 }) }, t);
+  t = start; find(1, 2); t += D1; find(1); t += 4 * D1; deny();
+  assert.deepEqual(en.status(en.jobs.get('phenom:hush:1')), { st: 'open', uv: start + D1 }); assert.deepEqual(en.status(en.jobs.get('phenom:hush:2')), { st: 'open', uv: start });
+  find(1); assert.equal(en.status(en.jobs.get('phenom:hush:2')).st, 'closed', 'searched again after days, and not there');
+  t = start + 6 * D1; en.applyPoll(A, bd, { items: [job(901, 'Software Intern 901')], complete: true }, t); // it answers again
+  assert.deepEqual(en.status(en.jobs.get('gh:901')), { st: 'open' }); assert.equal(en.status(en.jobs.get('gh:903')).st, 'closed');
+}
+
 // 12. programs nobody calls internships are kept, as their own area; a rank called Fellow is not
 {
   const e2 = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
