@@ -1,5 +1,9 @@
-// Workday (myworkdayjobs.com and myworkdaysite.com). Workday search is relevance-ranked,
-// so we query "intern" and page while pages are still mostly intern titles.
+// Workday (myworkdayjobs.com and myworkdaysite.com).
+// Every career site publishes a sitemap for programs (its robots.txt names it): one request, and every open posting is a
+// link that carries its title, place and requisition number. So a look costs one request. The search, which knows the
+// exact titles and dates, is asked only when the sitemap shows something new, and now and then on every site:
+//   - most sitemaps hold the whole site, but some stop at the newest 100 postings, and an older internship is missing there
+//   - about one title in sixty was changed after its link was made, and no longer says intern in the link
 
 const u = (s) => { try { return new URL(s); } catch { return null; } };
 const LOCALE = /^[a-z]{2}-[a-z]{2}$/i;
@@ -33,6 +37,28 @@ function jobKey(rest) {
   const req = slug.includes('_') ? slug.slice(slug.lastIndexOf('_') + 1) : slug;
   return decodeURIComponent(req).toLowerCase();
 }
+
+/** The title as the link tells it: "job/Austin-TX/XMLNAME-2027-Software-Intern--AI-ML-_R123-1" -> "2027 Software Intern AI ML". */
+export function titleFrom(link) {
+  const slug = decodeURIComponent((u(link)?.pathname || '').split('/').filter((s) => s && !/^apply$/i.test(s)).pop() || '');
+  const t = slug.includes('_') ? slug.slice(0, slug.lastIndexOf('_')) : slug;
+  return t.replace(/^XMLNAME-/, '').replace(/-{3,}/g, ' - ').replace(/(?<! )[-_]+(?! )/g, ' ').replace(/\bco op\b/gi, 'Co-op').replace(/ (R\d*|REQ|JR)$/, '').trim();
+}
+/** Its place: "job/Santa-Clara-CA/..." -> "Santa Clara, CA". Some links have none. */
+export function placeFrom(link) {
+  const seg = (u(link)?.pathname || '').split('/').filter(Boolean), j = seg.indexOf('job');
+  if (j < 0 || seg.length < j + 3) return '';
+  return decodeURIComponent(seg[j + 1]).replace(/^XMLNAME-/, '').replace(/-{3,}/g, ' - ').replace(/-+/g, ' ').trim().replace(/ ([A-Z]{2})$/, ', $1');
+}
+export const linksIn = (xml) => [...new Set([...String(xml).matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&')))].filter((x) => x.includes('/job/'));
+
+const CAP = 100; // a sitemap with exactly this many postings may have stopped there; one with more, or fewer, holds them all
+const HOUR = 3_600_000;
+const SEARCH_CUT = 40 * HOUR; // how often the search is asked anyway: well inside the three days a posting stays open unseen
+const SEARCH_WHOLE = 120 * HOUR; // where the sitemap holds everything, only for titles that were changed
+/** A board's own place in that time, so that seventeen hundred boards are not all searched on the same day. */
+const phase = (key) => { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 997) / 997; };
+const UA = 'JobListingReader/1.0'; // no browser: it says what it is, asks slowly, and stops when it is turned away
 
 function postedAtFrom(postedOn, now = Date.now()) {
   // Workday only says "Posted Today / Yesterday / N Days Ago": keep day precision (UTC midnight),
@@ -70,48 +96,64 @@ export default {
   },
 
   async poll(inst, ctx) {
-    const api = inst.style === 'site'
-      ? `https://${inst.host}/wday/cxs/${inst.tenant}/${inst.site}/jobs`
-      : `https://${inst.host}/wday/cxs/${inst.tenant}/${inst.site}/jobs`;
-    const pageBase = inst.style === 'site'
-      ? `https://${inst.host}/recruiting/${inst.tenant}/${inst.site}`
-      : `https://${inst.host}/${inst.site}`;
+    const base = inst.style === 'site' ? `https://${inst.host}/recruiting/${inst.tenant}/${inst.site}` : `https://${inst.host}/${inst.site}`;
+    const api = `https://${inst.host}/wday/cxs/${inst.tenant}/${inst.site}`;
     const items = new Map();
-    const run = async (searchText, maxPages) => {
+    const known = (sid) => ctx.known?.(sid, 'wd');
+
+    const search = async (searchText, maxPages) => {
       for (let page = 0; page < maxPages; page++) {
-        const r = await ctx.http.json(api, {
-          method: 'POST',
-          headers: { accept: 'application/json' },
-          body: { appliedFacets: {}, limit: 20, offset: page * 20, searchText },
-        });
+        const r = await ctx.http.json(`${api}/jobs`, { method: 'POST', ua: UA, headers: { accept: 'application/json' }, body: { appliedFacets: {}, limit: 20, offset: page * 20, searchText } });
         const posts = r.jobPostings || [];
         let hits = 0;
         for (const p of posts) {
-          if (!p.title || !p.externalPath) continue;
-          if (!ctx.isInternTitle(p.title)) continue;
+          if (!p.title || !p.externalPath || !ctx.isInternTitle(p.title)) continue;
           hits++;
-          const url = pageBase + p.externalPath;
-          const sid = this.canon(url);
+          const url = base + p.externalPath, sid = this.canon(url);
           if (!sid || items.has(sid)) continue;
           items.set(sid, {
-            sid,
-            title: p.title.trim(),
-            url,
-            company: inst.company,
+            sid, title: p.title.trim(), url, company: inst.company, postedAt: postedAtFrom(p.postedOn),
             locations: !p.locationsText ? [] : /^\d+ locations$/i.test(p.locationsText) ? ['Multiple locations'] : [p.locationsText],
-            postedAt: postedAtFrom(p.postedOn),
           });
         }
         if (posts.length < 20 || hits < posts.length * 0.3) break;
       }
     };
-    await run('intern', 6);
-    // The co-op search was a second request on every poll of all ~1,700 boards. Co-op postings are rare,
-    // so outside tier S it runs at most every 20 minutes (partial results never close anything).
-    if (inst.tier === 'S' || Date.now() - (inst.coopAt || 0) >= 20 * 60_000) {
-      await run('co-op', 1);
-      inst.coopAt = Date.now();
+
+    let links = [];
+    try { links = linksIn(await ctx.http.text(`${base}/siteMap.xml`, { ua: UA, headers: { accept: 'application/xml' } })); } catch (e) {
+      if (typeof e.status !== 'number' || e.status === 429) throw e; // no answer, or not now; anything else: a site without a sitemap
     }
-    return { complete: false, items: [...items.values()] };
+    const whole = links.length > 0 && links.length !== CAP;
+    const open = new Map(links.map((x) => [this.canon(x), x]));
+    open.delete(null);
+    const looked = (inst.looked ??= new Set()); // looked up before and not kept: their exact title said no
+    const fresh = new Set([...open].filter(([sid, x]) => !looked.has(sid) && !known(sid) && ctx.isInternTitle(titleFrom(x)) && (ctx.wants?.(titleFrom(x), inst.company) ?? true)).map(([sid]) => sid));
+
+    const now = Date.now(), every = whole ? SEARCH_WHOLE : SEARCH_CUT;
+    let mark = inst.mark || (whole ? now - every * phase(inst.key || '') : 0);
+    const due = !links.length || now - mark >= every;
+    if (due || fresh.size) try {
+      await search('intern', 6);
+      if (due || [...fresh].some((sid) => /co-?op/i.test(titleFrom(open.get(sid))))) await search('co-op', 1);
+      if (due) mark = now;
+    } catch (e) { if (!links.length) throw e; } // the sitemap's word is enough for now
+
+    // What the search did not show: a known posting is still open, and a new one is read from its own page.
+    let pages = 0;
+    for (const [sid, x] of open) {
+      if (items.has(sid)) continue;
+      const j = known(sid);
+      if (j) { items.set(sid, { sid, title: j.t, company: inst.company }); continue; }
+      if (!fresh.has(sid)) continue;
+      const it = { sid, title: titleFrom(x), url: x, company: inst.company, locations: [placeFrom(x)].filter(Boolean) };
+      if (pages++ < 5) try {
+        const d = (await ctx.http.json(api + x.slice(x.indexOf('/job/')), { ua: UA, retries: 0 })).jobPostingInfo;
+        if (d?.title) Object.assign(it, { title: d.title.trim(), locations: [d.location, ...(d.additionalLocations || [])].filter(Boolean), postedAt: /^\d{4}-\d\d-\d\d$/.test(d.startDate || '') ? `${d.startDate}T00:00:00Z` : null });
+      } catch { /* the link has said enough */ }
+      items.set(sid, it);
+    }
+    for (const sid of fresh) looked.add(sid);
+    return { complete: whole, items: [...items.values()], mark };
   },
 };

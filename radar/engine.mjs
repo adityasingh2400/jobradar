@@ -191,6 +191,7 @@ export class Engine {
     }
     h.n = result.items.length;
     h.rv = RULES_VERSION;
+    if (result.mark) h.mk = result.mark; // the adapter's own note on this board, handed back as inst.mark
 
     const seen = new Set();
     for (const it of result.items) {
@@ -219,24 +220,45 @@ export class Engine {
         for (const se of gone) { se.o = 0; se.ca = at; out.closed++; }
         if (gone.length) this.changed = true;
       }
+    } else {
+      // A board that was read in full and now only in part: what this answer leaves out may be gone or just not shown,
+      // so from here on it has to be seen again to stay open, like everything a partial source lists.
+      for (const id of this.byInst.get(key) || []) {
+        const se = this.jobs.get(id)?.src?.[adapter.id];
+        if (se && se.i === key && se.o === 1 && se.c && !seen.has(id)) { se.c = 0; this.changed = true; }
+      }
     }
     return out;
+  }
+
+  /** The posting an adapter already reported under this id, open or closed, so that it need not look it up again. */
+  known(sid, adapterId) {
+    const j = this.jobs.get(this.alias[sid] || sid);
+    return j?.src?.[adapterId] ? j : null;
+  }
+
+  /** What a posting has to be to get in: an internship or a program, not over yet, and technical or at a listed company. */
+  wants(title, company, { terms, intern, catHint, curated } = {}) {
+    const isIntern = intern || isInternTitle(title);
+    if (!isIntern && !isProgramTitle(title, company)) return null;
+    if (!isIntern && !isTechnical(title) && !tierOf(company)) return null; // a campus or housing fellowship
+    const season = seasonOf(title, terms);
+    if (!seasonOk(season, this.cfg.minStart)) return null;
+    const cats = categoriesOf(title, catHint);
+    // Curated tech lists (Simplify & co.) are trusted as-is. Elsewhere a title with no tech signal is
+    // kept only at tier S/A companies (product-named roles like "Autopilot Intern"), never if it's
+    // clearly non-tech (marketing, finance, mechanical...).
+    if (!curated && !cats.some((c) => TECH_CATS.has(c)) && (isClearlyNonTech(title) || !tierOf(company))) return null;
+    return { season, cats };
   }
 
   #upsert(adapter, inst, it, at, bootstrap, out, complete, live) {
     const title = clean(it.title);
     const company = clean(it.company || inst.company);
     if (!title || !company) return null;
-    const intern = it.intern || isInternTitle(title);
-    if (!intern && !isProgramTitle(title, company)) return null;
-    if (!intern && !isTechnical(title) && !tierOf(company)) return null; // a campus or housing fellowship
-    const season = seasonOf(title, it.terms);
-    if (!seasonOk(season, this.cfg.minStart)) return null;
-    const cats = categoriesOf(title, it.catHint);
-    // Curated tech lists (Simplify & co.) are trusted as-is. Elsewhere a title with no tech signal is
-    // kept only at tier S/A companies (product-named roles like "Autopilot Intern"), never if it's
-    // clearly non-tech (marketing, finance, mechanical...).
-    if (!adapter.curated && !cats.some((c) => TECH_CATS.has(c)) && (isClearlyNonTech(title) || !tierOf(company))) return null;
+    const fits = this.wants(title, company, { ...it, curated: adapter.curated });
+    if (!fits) return null;
+    const { season, cats } = fits;
 
     let sid = it.sid || this.canon(it.url);
     if (!sid) return null;

@@ -176,17 +176,18 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   assert.equal(e3.jobs.size, 2, 'they survive a reload');
 }
 
-// 13. a site that shows programs a security check is left alone: one request, no retries, and the rest are not even sent
+// 13. a site that turns a request away is paused at once: one request, no retries, and the next ones are not even sent
 {
   const { createServer } = await import('node:http'), http = await import('../radar/lib/http.mjs');
   let asked = 0, open = false;
   const srv = createServer((q, s) => { asked++; if (open) { s.setHeader('content-type', 'application/json'); s.end('{"ok":1}'); } else { s.statusCode = 429; s.end('<html><script>window._cf_chl_opt = {}</script>Enable JavaScript and cookies to continue</html>'); } });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const host = `127.0.0.1:${srv.address().port}`, url = `http://${host}/jobs`;
+  const host = `127.0.0.1:${srv.address().port}`, url = `http://${host}/jobs`, MINUTE = 60_000;
   await assert.rejects(http.json(url), (x) => x.status === 'refused');
   await assert.rejects(http.json(url), (x) => x.status === 'refused');
-  assert.equal(asked, 1, 'asked once, then it rests');
-  assert.ok(http.restingUntil(host) > Date.now() + 30 * 60_000);
+  assert.equal(asked, 1, 'asked once, then it is left alone');
+  const wait = http.restingUntil(host) - Date.now();
+  assert.ok(wait > 0.5 * MINUTE && wait <= MINUTE, 'a minute the first time: it was too fast, not unwelcome');
   // a restart, or the next run on GitHub, still knows
   const e4 = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
   e4.rest = { ...e4.rest, mac: http.restState() };
@@ -194,22 +195,72 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   http.resetPacing(); open = true;
   http.loadRest(saved.rest.actions); http.loadRest(saved.rest.mac);
   await assert.rejects(http.json(url), (x) => x.status === 'refused');
-  assert.equal(asked, 1, 'not asked again before its rest is over');
-  http.resetPacing();
-  assert.equal((await http.json(url)).ok, 1);
-  assert.equal(http.restingUntil(host), 0);
-  // turned away again soon after it answered: a longer rest, and more time between requests from then on
-  http.resetPacing(); http.loadRest({ [host]: { n: 1, at: 1, until: 1, ok: 0, gap: 0 } });
-  await http.json(url); open = false;
+  assert.equal(asked, 1, 'not asked again before the pause is over');
+  // every refusal in a row makes the pause longer, and the gap between requests wider
+  http.resetPacing(); http.loadRest({ [host]: { n: 5, at: 1, until: 1, ok: 0, gap: 2000 } }); open = false;
   await assert.rejects(http.json(url), (x) => x.status === 'refused');
-  assert.ok(http.restingUntil(host) > Date.now() + 5 * 3_600_000);
-  assert.ok(http.restState()[host].gap >= 2000);
+  assert.ok(http.restingUntil(host) > Date.now() + 170 * MINUTE);
+  assert.equal(http.leastGap(host), 3000);
+  // an answer ends the pauses, and narrows the gap a little; a pause saved by an older version counts only as long as today's would
+  http.resetPacing(); http.loadRest({ [host]: { n: 1, at: Date.now() - 2 * MINUTE, until: Date.now() + 600 * MINUTE, ok: 0, gap: 100 } }); open = true;
+  assert.equal((await http.json(url)).ok, 1);
+  assert.equal(http.restingUntil(host), 0); assert.ok(http.leastGap(host) < 100 && http.leastGap(host) > 90);
   // a steady gap holds between requests that follow each other, not only between those that wait together
-  http.resetPacing(); http.setSteadyGap(host, 60); open = true;
+  http.resetPacing(); http.setSteadyGap(host, 60);
   const t0 = Date.now(); for (let i = 0; i < 5; i++) await http.json(url);
   assert.ok(Date.now() - t0 >= 230, `five requests took ${Date.now() - t0} ms`);
+  assert.ok(http.turnAt(host) > Date.now() && http.turnAt(host) <= Date.now() + 60);
   http.setSteadyGap(host, 0); http.resetPacing();
   srv.close();
+}
+
+// 13b. Workday: a look is one request for the sitemap; the search is asked only when something is new, or now and then
+{
+  const { default: wd, titleFrom, placeFrom } = await import('../radar/sources/ats/workday.mjs');
+  const site = 'https://acme.wd1.myworkdayjobs.com/Careers', link = (n, t = `Software-Engineer-Intern---Summer-2027-${n}`) => `${site}/job/Santa-Clara-CA/${t}_JR${n}`;
+  assert.equal(titleFrom(`${site}/job/Austin-TX/XMLNAME-2027-Software-Intern--AI-ML-_R123-1`), '2027 Software Intern AI ML');
+  assert.equal(titleFrom(`${site}/job/Austin-TX/Developer-Intern_REQ_100/apply`), 'Developer Intern');
+  assert.equal(titleFrom(`${site}/job/Data-Engineering-Co-Op_R9`), 'Data Engineering Co-op');
+  assert.equal(placeFrom(link(1)), 'Santa Clara, CA'); assert.equal(placeFrom(`${site}/job/Data-Intern_R9`), '');
+  let t = Date.parse('2026-12-24T00:00:00Z');
+  const en = new Engine({ adapters: [wd], canon: (x) => wd.canon(x), config: { minStart: '2026-11' }, now: () => t });
+  const inst = { key: 'wd:acme:careers', host: 'acme.wd1.myworkdayjobs.com', tenant: 'acme', site: 'Careers', style: 'jobs', company: 'Acme' };
+  let list = [], found = [], asked = [], deny = false;
+  const no = () => { throw Object.assign(new Error('HTTP refused'), { status: 'refused' }); };
+  const http = {
+    text: async (x) => { asked.push('map'); assert.equal(x, `${site}/siteMap.xml`); return `<urlset>${list.map((l) => `<url><loc>${l}</loc></url>`).join('')}</urlset>`; },
+    json: async (x, o) => {
+      if (deny) no();
+      if (o.method === 'POST') { asked.push(o.body.searchText); return { jobPostings: o.body.searchText === 'intern' ? found.map((n) => ({ title: `Software Engineer Intern - Summer 2027 (${n})`, externalPath: link(n).slice(site.length), locationsText: 'Santa Clara, CA', postedOn: 'Posted Today' })) : [] }; }
+      asked.push('page'); return { jobPostingInfo: { title: `Exact title: Software Intern ${x.split('_JR')[1]}`, location: 'Austin, TX', additionalLocations: ['Remote'], startDate: '2026-12-01' } };
+    },
+  };
+  const look = async () => { asked = []; inst.mark = en.inst[inst.key]?.mk; const r = await wd.poll(inst, { http, isInternTitle: (x) => /\bintern\b|co-?op/i.test(x), known: (s, id) => en.known(s, id), wants: (a, c) => Boolean(en.wants(a, c)) }); const out = en.applyPoll(wd, inst, r, t); t += 3_600_000; return { ...r, ...out, asked: asked.join(' ') }; };
+  const st = (n) => { const j = en.jobs.get(`wd:acme:jr${n}`); return j && en.status(j).st; };
+  const staff = Array.from({ length: 20 }, (_, i) => `${site}/job/Austin-TX/Account-Manager_JR9${i}`);
+
+  list = [...staff, link(1), link(2), `${site}/job/Austin-TX/Marketing-Intern_JR3`]; found = [1];
+  let r = await look();
+  assert.equal(r.asked, 'map intern page', 'the search explains one, the page of the other explains the second; the marketing one is not wanted');
+  assert.equal(r.complete, true);
+  assert.equal(en.jobs.get('wd:acme:jr1').t, 'Software Engineer Intern - Summer 2027 (1)');
+  assert.deepEqual([en.jobs.get('wd:acme:jr2').t, en.jobs.get('wd:acme:jr2').l], ['Exact title: Software Intern 2', ['Austin, TX', 'Remote']]);
+  assert.equal(new Date(en.jobs.get('wd:acme:jr2').pa).toISOString().slice(0, 10), '2026-12-01');
+  r = await look(); assert.equal(r.asked, 'map', 'nothing new: one request'); assert.equal(st(1), 'open');
+  assert.equal(en.jobs.get('wd:acme:jr1').t, 'Software Engineer Intern - Summer 2027 (1)', 'the exact title stays');
+  // gone from a sitemap that holds the whole site: closed at once
+  list = [...staff, link(2)]; r = await look(); assert.equal(r.closed, 1); assert.equal(st(1), 'closed'); assert.equal(st(2), 'open');
+  // a new one while the search is refused: what the link says is enough for now
+  list = [...staff, link(2), link(4)]; deny = true; r = await look(); assert.equal(r.added.length, 1);
+  assert.deepEqual([en.jobs.get('wd:acme:jr4').t, en.jobs.get('wd:acme:jr4').l], ['Software Engineer Intern - Summer 2027 4', ['Santa Clara, CA']]);
+  // exactly a hundred: the sitemap may have stopped there, so what is missing is not closed, and the search looks for older ones
+  deny = false; found = [7]; list = Array.from({ length: 100 }, (_, i) => `${site}/job/Austin-TX/Account-Manager_JR8${i}`);
+  r = await look(); assert.equal(r.complete, false); assert.equal(r.closed, 0); assert.equal(st(2), 'open'); assert.equal(en.jobs.get('wd:acme:jr2').src.wd.c, 0, 'from now on it has to be seen again');
+  t += 30 * 3_600_000; en.inst[inst.key].mk = Date.now() - 41 * 3_600_000; r = await look(); assert.equal(r.asked, 'map intern co-op'); assert.equal(st(7), 'open');
+  t += 45 * 3_600_000; await look(); assert.equal(st(2), 'closed', 'three days without a sign of it'); assert.equal(st(7), 'open');
+  // a site without a sitemap is searched as before; a refused one is an error, not an empty site
+  http.text = async () => { throw Object.assign(new Error('HTTP 404'), { status: 404 }); }; r = await look(); assert.match(r.asked, /intern co-op/); assert.equal(r.complete, false);
+  http.text = async () => no(); await assert.rejects(wd.poll(inst, { http, isInternTitle: () => true }));
 }
 
 // 14. a career site on Radancy: title, place and date come out of one list entry

@@ -57,7 +57,10 @@ const adapters = await loadAdapters({ log });
 const canon = makeCanonicalizer(adapters);
 const engine = new Engine({ adapters, canon, config: cfg, log });
 // What the adapters keep: internships and co-ops, and the programs nobody calls internships.
-const ctx = { http, isInternTitle: (t) => isInternTitle(t) || isProgramTitle(t), log: (...a) => log('[adapter]', ...a) };
+const ctx = {
+  http, isInternTitle: (t) => isInternTitle(t) || isProgramTitle(t), log: (...a) => log('[adapter]', ...a),
+  known: (sid, id) => engine.known(sid, id), wants: (title, company) => Boolean(engine.wants(title, company)),
+};
 
 function loadFromStore() {
   engine.load(store.read('jobs.json') || [], store.read('health.json') || {}, store.read('instances.json') || {});
@@ -77,6 +80,7 @@ const TIERS = JSON.parse(readFileSync(join(ROOT, 'config/tiers.json'), 'utf8'));
 
 /** What shares a queue: a source, except that every Workday cluster has its own, so a resting one holds up nobody. */
 const laneOf = (a, inst) => (a.id === 'wd' && inst.host ? http.limiterKey(inst.host) : a.id);
+const slowLane = (t) => t.lane !== t.a.id; // asked one request at a time, with a gap: it waits more than it works
 const resting = (lane) => http.restingUntil(lane) > Date.now();
 
 function buildTasks(watch) {
@@ -107,7 +111,8 @@ function dueAt(t, floorSec = 0) {
   if (!h || (!h.ok && !h.errAt)) return 0;
   const base = Math.max(t.interval, floorSec) * 1000;
   let iv = base;
-  if (h.fails) {
+  if (/HTTP refused|pacing this host/.test(h.err || '')) iv = Math.min(base, 20 * MIN); // it was the server's speed limit, not this board: next in line again
+  else if (h.fails) {
     const dead = h.fails >= 5 && [401, 403, 404, 410, 422].includes(h.code);
     iv = dead ? 12 * HOUR : Math.max(base, Math.min(base * Math.min(2 ** h.fails, 8), (t.rank <= 1 ? 15 : 45) * MIN));
   }
@@ -127,17 +132,21 @@ function byPriority(now, floorSec = 0) {
   return (x, y) => score(y, now, floorSec) - score(x, now, floorSec);
 }
 
+/** How long one look may take: 150 s, and on a server that is asked slowly the time its requests have to wait for their turn. */
+const patience = (t) => 150_000 + (slowLane(t) ? 15 * http.leastGap(t.lane) : 0);
+
 async function runTask(t) {
   const inst = t.inst; // same object every poll, so adapters may cache resolved state on it
   // Under new rules a board must be read in full once: a 304 would hide what the new rules now accept.
   const h = engine.inst[t.key];
   inst.etag = h?.rv === RULES_VERSION ? h.etag : undefined;
+  inst.mark = h?.mk;
   const t0 = Date.now();
   let timer;
   try {
     const res = await Promise.race([
       t.a.poll(inst, ctx),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('poll timeout (150s)')), 150_000); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('poll timeout')), patience(t)); }),
     ]);
     if (!res || (!res.notModified && !Array.isArray(res.items))) throw new Error('adapter returned no items array');
     return { ...res, ms: Date.now() - t0 };
@@ -151,7 +160,7 @@ async function runTask(t) {
 // Per-source task caps. Without them, slow sources (Workday) fill every slot while waiting on
 // their own rate limits and starve everything else (head-of-line blocking).
 const TASK_CAPS = { gh: 12, lever: 6, ashby: 12, wd: 14, sr: 4, wk: 1, linkedin: 1, 'linkedin-co': 1 };
-const capFor = (t) => (t.lane !== t.a.id ? 1 : t.a.concurrency ?? TASK_CAPS[t.a.id] ?? 4);
+const capFor = (t) => (slowLane(t) ? 1 : t.a.concurrency ?? TASK_CAPS[t.a.id] ?? 4);
 
 /** Run tasks round-robin across sources, honoring per-source caps and a global cap. */
 function runPool(tasks, { global, deadline = Infinity, onResult }) {
@@ -300,7 +309,7 @@ function alertsFrom(tasks, elite, outages = platformOutages(tasks)) {
     alerts.push({ level: 'warn', text: `${s.label} is down for every company${s.lastOk ? ` since ${ptTime(s.lastOk)} PT` : ''} (${s.failing} of ${s.n} boards failing): a vendor outage, nothing to fix on our side${hit.length ? `. ${hit.join(', ')} covered by aggregators meanwhile` : ''}` });
   }
   const wd = tasks.filter((t) => t.a.id === 'wd'), unread = wd.filter((t) => now - (engine.inst[t.key]?.ok || 0) > 24 * HOUR);
-  if (unread.length >= 50) alerts.push({ level: 'warn', text: `Workday is not answering: ${unread.length} of its ${wd.length} career sites have not been read for a day. The public lists carry about half of what those companies post` });
+  if (unread.length >= 50) alerts.push({ level: 'warn', text: `Workday answers slowly: ${unread.length} of its ${wd.length} career sites have not been read for a day. The public lists carry about half of what those companies post` });
   for (const e of elite) {
     if (e.state !== 'down') continue;
     const worst = e.feeds.find((f) => !f.healthy && !f.src.startsWith('linkedin'));
@@ -413,7 +422,9 @@ async function daemon() {
   let watch = await ensureWatchlist();
   let tasks = buildTasks(watch);
   const conc = cfg.mac.concurrency || 24;
+  http.setPatient(true);
   const inflight = new Set();
+  let waiting = 0; // of those in flight, the ones on a slow lane: they do not take a slot from the others
   const activeBy = new Map();
   const stats = { polls: 0, errors: 0, added: 0, closed: 0, since: Date.now() };
   let lastPublish = 0;
@@ -436,9 +447,9 @@ async function daemon() {
     pumpQueued = true;
     setImmediate(() => {
       pumpQueued = false;
-      if (paused || inflight.size >= conc) return;
+      if (paused) return;
       const now = Date.now();
-      const due = tasks.filter((t) => !inflight.has(t.key) && dueAt(t) <= now && !resting(t.lane));
+      const due = tasks.filter((t) => !inflight.has(t.key) && dueAt(t) <= now && !(slowLane(t) && http.turnAt(t.lane) > now));
       if (!due.length) return;
       due.sort(byPriority(now));
       const byAdapter = new Map();
@@ -447,17 +458,18 @@ async function daemon() {
         byAdapter.get(t.lane).push(t);
       }
       let launched = true;
-      while (inflight.size < conc && launched) {
+      while (launched) {
         launched = false;
         for (const [id, q] of byAdapter) {
-          if (inflight.size >= conc) break;
-          if (!q.length || (activeBy.get(id) || 0) >= capFor(q[0])) continue;
+          if (!q.length || (activeBy.get(id) || 0) >= capFor(q[0]) || (!slowLane(q[0]) && inflight.size - waiting >= conc)) continue;
           const t = q.shift();
           inflight.add(t.key);
+          if (slowLane(t)) waiting++;
           activeBy.set(id, (activeBy.get(id) || 0) + 1);
           launched = true;
           runTask(t).then((res) => {
             inflight.delete(t.key);
+            if (slowLane(t)) waiting--;
             activeBy.set(id, activeBy.get(id) - 1);
             applyResult(t, res, Date.now(), stats);
             pump();

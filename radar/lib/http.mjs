@@ -70,62 +70,62 @@ const PACE_GAP_MIN_MS = 250;
 const PACE_GAP_MAX_MS = 5_000;
 const pacing = new Map(); // key -> { gap, next, pauseUntil, strikes, strikeAt }
 
-// A security check ("Enable JavaScript and cookies to continue") is not about speed: the site turns programs away.
-// Asking again at once only makes it worse, and nothing here pretends to be a browser with a person in front of it.
-// So the key rests, each time longer, and a single request finds out whether the answer has changed.
-// (2026-12-24: Workday's four big clusters had answered this way since about Dec 20, to 1,440 of its 1,675 boards.
-// It was our own doing: up to four requests a second in December, and after every nap of the Mac a burst that lost
-// two more clusters. Rests of minutes, forgotten at every restart, kept the block alive.)
-// The rests are published with the data, so the next process and the next runner know of them.
+// A security check ("Enable JavaScript and cookies to continue") can mean "no programs" or "not this fast". Workday's servers
+// mean the second: measured on 2026-12-24, the same request was answered and turned away within one minute; at one every
+// 9 seconds about half got through, at one every 100 seconds nearly all. (In December the radar had sent up to four a second,
+// and 1,440 of its 1,723 Workday boards went unread for days.) So a refusal pauses the key, longer for each one in a row, and
+// widens the gap between its requests; every answer narrows it a little. The pace settles where about one request in twenty is
+// turned away, and a site that does mean "no" is asked once in six hours. Nothing here pretends to be a person.
+// The pace and the pauses are published with the data, so the next process and the next runner start from them.
 const CHECK_RE = /_cf_chl_opt|Enable JavaScript and cookies to continue/i;
-const DAY_MS = 86_400_000;
-const REST_MS = [1, 6, 24].map((h) => h * 3_600_000);
-const SLOWEST_MS = 60_000;
-const refused = new Map(); // key -> { n: refusals in a row, at: the last one, until, ok: answering again since, gap: ms between requests since then }
+const PAUSE_MS = [1, 3, 10, 30, 60, 180, 360].map((m) => m * 60_000);
+const pauseFor = (n) => PAUSE_MS[Math.min(Math.max(n, 1), PAUSE_MS.length) - 1];
+const SLOWEST_MS = 5 * 60_000, SLOWER = 1.5, FASTER = 0.98;
+const refused = new Map(); // key -> { n: refusals in a row, at: the last one, until, gap: ms between requests, ok: the last answer }
 export const restingUntil = (key) => refused.get(key)?.until || 0;
-export const restState = () => Object.fromEntries([...refused].filter(([, r]) => Date.now() - Math.max(r.at, r.ok) < 7 * DAY_MS));
+export const restState = () => Object.fromEntries([...refused].filter(([, r]) => Date.now() - Math.max(r.at, r.ok) < 7 * 86_400_000));
 export function loadRest(saved) {
-  for (const [key, r] of Object.entries(saved || {})) if (r && r.at > (refused.get(key)?.at || 0)) refused.set(key, { ...r });
+  for (const [key, r] of Object.entries(saved || {})) if (r && r.at > (refused.get(key)?.at || 0)) refused.set(key, { ...r, until: Math.min(r.until, r.at + pauseFor(r.n)) });
 }
 function turnedAway(key, startedAt) {
   const r = refused.get(key) || { n: 0, at: 0, until: 0, ok: 0, gap: 0 };
   if (startedAt < r.at) return; // sent before the last refusal was known
-  const now = Date.now();
-  if (r.ok) { // it had been answering: this pace was too much for it
-    r.gap = Math.min(Math.max(r.gap, steadyGap(key), 1000) * 2, SLOWEST_MS);
-    if (now - r.ok > DAY_MS) r.n = 0;
-  }
-  r.until = now + REST_MS[Math.min(r.n, REST_MS.length - 1)]; r.n++; r.at = now; r.ok = 0;
+  r.gap = Math.min(Math.max(r.gap, steadyGap(key), 1000) * SLOWER, SLOWEST_MS);
+  r.n++; r.at = Date.now(); r.until = r.at + pauseFor(r.n);
   refused.set(key, r);
 }
 function answered(key) {
   const r = refused.get(key);
   if (!r) return;
-  const now = Date.now();
-  r.until = 0;
-  if (!r.ok) r.ok = now;
-  else if (now - r.ok > DAY_MS) { r.ok = now; r.n = 0; r.gap /= 2; if (r.gap <= steadyGap(key)) refused.delete(key); } // a clean day: a little faster
+  r.n = 0; r.until = 0; r.ok = Date.now(); r.gap *= FASTER;
+  if (r.gap <= steadyGap(key)) refused.delete(key);
 }
 
 // Hosts that get one steady stream from the start, not only after they complain: ms between requests.
 // Greenhouse answered 429 to 39,000 of our requests in five days of December (261 a minute, more after a nap).
 const STEADY = { 'boards-api.greenhouse.io': 500, 'api.ashbyhq.com': 500, 'api.lever.co': 500, 'apply.workable.com': 4000 };
-const steadyGap = (key) => (key.startsWith('workday:') ? 8000 : STEADY[key] || 0);
+const steadyGap = (key) => STEADY[key] ?? (key.startsWith('workday:') ? 8000 : 0);
 export function setSteadyGap(key, ms) { STEADY[key] = ms; }
-/** The least time between two requests to a key: its steady gap, or the slower one it has earned by turning us away. */
-const leastGap = (key) => Math.max(steadyGap(key), refused.get(key)?.gap || 0);
+/** The least time between two requests to a key: its steady gap, or the wider one its refusals have asked for. */
+export const leastGap = (key) => Math.max(steadyGap(key), refused.get(key)?.gap || 0);
 
 export function paceState(key) { return pacing.get(key) || null; }
+/** When a key may be asked next, so that a caller with other work to do need not queue for it. */
+export const turnAt = (key) => Math.max(restingUntil(key), pacing.get(key)?.next || 0, pacing.get(key)?.pauseUntil || 0);
 export function resetPacing() { pacing.clear(); refused.clear(); }
 
+let patient = false;
+/** The radar's own runner may wait out a wide gap; anything with a person or a short run behind it gives up after 90 s. */
+export function setPatient(on) { patient = on; }
+
 async function waitTurn(key, url) {
-  if (restingUntil(key) > Date.now()) throw new HttpError('refused', url, 'this site turns programs away; resting');
+  if (restingUntil(key) > Date.now()) throw new HttpError('refused', url, 'turned away a moment ago; pausing');
   let p = pacing.get(key);
   if (!p && leastGap(key)) pacing.set(key, (p = { gap: 0, next: 0, pauseUntil: 0, strikes: 0, strikeAt: 0 }));
   if (!p) return;
   const now = Date.now();
   const at = Math.max(p.next, p.pauseUntil);
-  if (at - now > PACE_MAX_WAIT_MS) {
+  if (at - now > Math.max(PACE_MAX_WAIT_MS, patient ? leastGap(key) * 1.1 : 0)) {
     throw new HttpError(429, url, `rate-limited; pacing this host for ${Math.round((at - now) / 1000)} more s`);
   }
   p.next = Math.max(now, at) + Math.max(p.gap, leastGap(key)); // reserve the slot before sleeping, so waiters queue in order
