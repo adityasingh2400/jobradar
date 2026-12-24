@@ -42,6 +42,7 @@ export async function describe(url, { board } = {}) {
   if ((m = url.match(/^https:\/\/([\w-]+)\.eightfold\.ai\/careers\/job\/(\d+)/))) return HTML((await get(`https://${m[1]}.eightfold.ai/api/pcsx/position_details?position_id=${m[2]}&domain=${m[1]}.com&hl=en`)).data?.jobDescription || '');
   if ((m = url.match(/jobs\.apple\.com\/[^/]+\/details\/(\d+)/))) { const j = (await get(`https://jobs.apple.com/api/v1/jobDetails/${m[1]}?locale=en-us`)).res || {}; return ['jobSummary', 'description', 'responsibilities', 'minimumQualifications', 'preferredQualifications', 'educationAndExperience', 'additionalRequirements'].map((k) => HTML(typeof j[k] === 'string' ? j[k] : '')).filter(Boolean).join('\n'); }
   if (/linkedin\.com|jobright\.ai|simplify\.jobs|vansh\.nyc/.test(url)) return ''; // someone else's page about the posting
+  if ((m = url.match(/metacareers\.com\/(?:v2\/)?jobs\/(\d+)/))) return ld(await http.text(`https://www.metacareers.com/profile/job_details/${m[1]}/`, { retries: 0, timeout: 15_000, headers: { accept: 'text/html,application/xhtml+xml', 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } }));
   const html = await http.text(url, { retries: 0, timeout: 15_000 });
   return ld(html) || lines(html);
 }
