@@ -125,6 +125,9 @@ assert.deepEqual(expected(W, new Set(), now).map((w) => w.n), ['Next Residency']
 
 // what leads to a lab outranks a famous name on an ordinary role, also a month after it opened
 const [mats] = merge([fromWatch(W, {}, now)], W, now), jobsOf = (o) => internships([job(o)], cfg, undefined, now);
+assert.equal(jobsOf({}).length, 1);
+for (const o of [{ s: 'Spring 2027' }, { s: 'Winter 2027' }, { t: 'Graduate AI Software Engineer Intern' }, { t: 'Technical Animator Intern' }]) assert.equal(jobsOf(o).length, 0, JSON.stringify(o)); // full time during school, or not his
+assert.equal(jobsOf({ t: 'Software Engineer Intern, Undergraduate/Graduate' }).length, 1);
 const val = jobsOf({ t: 'Chassis Validation Software Intern', c: 'Tesla', pa: now - 3 * DAY })[0];
 assert.ok(score(mats, W, now) > score(val, cfg, now) + 20, 'MATS above a validation internship');
 assert.ok(score(jobsOf({ t: 'Software Engineer Intern', pa: now - 3_600_000 })[0], cfg, now) > score(jobsOf({ t: 'Software Engineer Intern', pa: now - 15 * DAY })[0], cfg, now) + 20);

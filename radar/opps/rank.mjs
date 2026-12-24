@@ -162,8 +162,9 @@ function soon(t, now) {
 }
 
 const AIM = /\bagent(s|ic)?\b|\bRL\b|reinforcement|\bevals?\b|research engineer|forward deployed|\b(AI|ML|machine learning) (research|engineer|software|platform|infra)|machine learning|\bLLMs?\b|robotics software|(software|backend|full.?stack|product) (engineer|develop)/i;
-const OFF = /with \w+ university|research park|graduate level|[-–(,] ?graduate\b|bioanaly|project manag|wet lab|clinical|product engineering|business systems|sourcing|new grad|research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
-const SIDE = /thin film|risk manag|chemist|biolog|synthesis|optics|photonic|wet lab|validation|verification|steering|chassis|\bGTM\b|business (systems|process|operations)|materials|quality|test eng|\bERP\b|support|compliance|policy/i; // real, but not what one would drop everything for
+const OFF = /with \w+ university|research park|graduate level|animator|optical|bioanaly|project manag|wet lab|clinical|product engineering|business systems|sourcing|new grad|research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
+const GRADS = (t) => /\bgraduate\b/i.test(t) && !/undergrad|bachelor|\bBS\b/i.test(t); // "Graduate AI and GPU Research Intern"
+const SIDE = /thin film|memory test|risk manag|chemist|biolog|synthesis|optics|photonic|wet lab|validation|verification|steering|chassis|\bGTM\b|business (systems|process|operations)|materials|quality|test eng|\bERP\b|support|compliance|policy/i; // real, but not what one would drop everything for
 
 const sameRole = (t) => [...new Set(normName(t).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of)$/.test(w)).sort().join(' ');
 const LISTED = /jobright\.ai|vansh\.nyc|linkedin\.com|simplify\.jobs/, LISTS = /^(simplify|vansh|jobright|linkedin|speedy)/; // other people's lists, not the company's own board
@@ -192,7 +193,8 @@ export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
     const aimed = !j.tr && !stays && !town && !j.uv && AIM.test(j.t) && Object.keys(j.src || {}).some((k) => !LISTS.test(k)) && (j.l || []).some((l) => isNear(l, cfg.near));
     if (!j.tr && !stays && !town && !aimed) continue;
     if (!/2027|^Summer$|^$/.test(j.s || '') || !j.k?.some((k) => ['swe', 'ai', 'quant'].includes(k)) || skip(j) || gone(j)) continue;
-    if (OFF.test(j.t)) continue;
+    if (OFF.test(j.t) || GRADS(j.t)) continue;
+    if (!town && /^(winter|spring) 2027$/i.test(j.s || '')) continue; // full time while school is on
     const known = j.lv || j.pa || (j.b ? 0 : j.fs), at = known || j.fs, age = (now - at) / DAY;
     if (age > (town ? 120 : 21) && !(stays && (/^Summer 2027$|^$/.test(j.s || '')))) continue;
     const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = town || near || (j.l || []).find((l) => regionOf(l) === 'us') || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
