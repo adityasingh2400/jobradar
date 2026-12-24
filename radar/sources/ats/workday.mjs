@@ -5,6 +5,8 @@
 //   - most sitemaps hold the whole site, but some stop at the newest 100 postings, and an older internship is missing there
 //   - about one title in sixty was changed after its link was made, and no longer says intern in the link
 
+import { READER as UA } from '../../lib/http.mjs'; // no browser: it says what it is, asks slowly, and stops when it is turned away
+
 const u = (s) => { try { return new URL(s); } catch { return null; } };
 const LOCALE = /^[a-z]{2}-[a-z]{2}$/i;
 
@@ -58,7 +60,6 @@ const SEARCH_CUT = 40 * HOUR; // how often the search is asked anyway: well insi
 const SEARCH_WHOLE = 120 * HOUR; // where the sitemap holds everything, only for titles that were changed
 /** A board's own place in that time, so that seventeen hundred boards are not all searched on the same day. */
 const phase = (key) => { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 997) / 997; };
-const UA = 'JobListingReader/1.0'; // no browser: it says what it is, asks slowly, and stops when it is turned away
 
 function postedAtFrom(postedOn, now = Date.now()) {
   // Workday only says "Posted Today / Yesterday / N Days Ago": keep day precision (UTC midnight),

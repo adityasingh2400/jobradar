@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DataStore } from '../store.mjs';
+import * as http from '../lib/http.mjs';
 import * as C from './collect.mjs';
 import * as M from './sources.mjs';
 import * as R from './rank.mjs';
@@ -195,6 +196,8 @@ function rank() {
 
 /** Before a posting from a job board makes the front page, its own text is read once: may an undergraduate apply at all? */
 async function readTop(max) {
+  // The job radar asks the same servers from this Mac all day: start from the pace it has learned, and respect its pauses.
+  if (!CLOUD) try { http.loadRest(JSON.parse(readFileSync(join(HOME, '.jobradar', 'data', 'health.json'), 'utf8')).rest?.mac); } catch { /* no such runner here */ }
   const list = rank().filter((o) => o.jid && !o.watch), jobs = list.filter((o) => o.kind === 'internship').slice(0, 80), fits = load('fits.json', {});
   const r = await readFits([...jobs.slice(0, 15), ...list.filter((o) => o.kind !== 'internship'), ...jobs.slice(15)], fits, { grad: `${cfg.grad}-06`, end: (cfg.terms || []).map((t) => t[1]).find((d) => Date.parse(d) > Date.now() && /-0[56]-/.test(d)), max });
   save('fits.json', fits);

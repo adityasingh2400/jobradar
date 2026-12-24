@@ -4,6 +4,9 @@
 const DEFAULT_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
+/** For sites that publish what they want programs to read: no browser's name, just what this is. */
+export const READER = 'JobListingReader/1.0';
+
 class Semaphore {
   constructor(n) { this.n = n; this.q = []; }
   async acquire() {

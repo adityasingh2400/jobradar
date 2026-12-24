@@ -37,7 +37,7 @@ export async function describe(url, { board } = {}) {
     return p ? `${HTML(p.descriptionHtml || '')}\n${p.compensationTierSummary || ''}` : '';
   }
   if ((m = url.match(/jobs\.lever\.co\/([^/]+)\/([0-9a-f-]{36})/i))) { const j = await get(`https://api.lever.co/v0/postings/${m[1]}/${m[2]}`); return [j.descriptionPlain, ...(j.lists || []).map((l) => `${l.text}\n${HTML(l.content)}`), j.additionalPlain].join('\n'); }
-  if ((m = url.match(/^https:\/\/([\w-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Za-z]{2}\/)?([^/]+)\/(job\/.+?)(?:\/apply)?(?:\?|$)/))) return HTML((await get(`https://${m[1]}.${m[2]}.myworkdayjobs.com/wday/cxs/${m[1]}/${m[3]}/${m[4]}`)).jobPostingInfo?.jobDescription || '');
+  if ((m = url.match(/^https:\/\/([\w-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Za-z]{2}\/)?([^/]+)\/(job\/.+?)(?:\/apply)?(?:\?|$)/))) return HTML((await get(`https://${m[1]}.${m[2]}.myworkdayjobs.com/wday/cxs/${m[1]}/${m[3]}/${m[4]}`, { ua: http.READER })).jobPostingInfo?.jobDescription || '');
   if ((m = url.match(/apply\.careers\.microsoft\.com\/careers\/job\/(\d+)/))) return HTML((await get(`https://apply.careers.microsoft.com/api/pcsx/position_details?position_id=${m[1]}&domain=microsoft.com&hl=en`)).data?.jobDescription || '');
   if ((m = url.match(/^https:\/\/([\w-]+)\.eightfold\.ai\/careers\/job\/(\d+)/))) return HTML((await get(`https://${m[1]}.eightfold.ai/api/pcsx/position_details?position_id=${m[2]}&domain=${m[1]}.com&hl=en`)).data?.jobDescription || '');
   if ((m = url.match(/jobs\.apple\.com\/[^/]+\/details\/(\d+)/))) { const j = (await get(`https://jobs.apple.com/api/v1/jobDetails/${m[1]}?locale=en-us`)).res || {}; return ['jobSummary', 'description', 'responsibilities', 'minimumQualifications', 'preferredQualifications', 'educationAndExperience', 'additionalRequirements'].map((k) => HTML(typeof j[k] === 'string' ? j[k] : '')).filter(Boolean).join('\n'); }
@@ -164,12 +164,13 @@ export function judge(text, grad = '2028-06', end = '2027-06-11') {
 export const FIT_RULES = 7; // raise it when postings are read differently
 /**
  * Reads the postings near the top that were not read yet, one at a time per site. `cache` is kept by id: what a posting asks
- * for rarely changes, so it is read again after a month. A site that says "too fast" is left alone until the next run.
+ * for rarely changes, so it is read again after a month. A site that says "too fast", or turns us away, is left alone until
+ * the next run, and that is no mark against its postings.
  */
 export async function readFits(list, cache, { grad, end, max = 24, now = Date.now(), text = describe, pause = 1500 } = {}) {
-  const old = (c) => !c || c.v !== FIT_RULES || now - c.at > (c.read ? 30 : c.tries > 2 ? 10 : 0.25) * DAY;
+  const old = (c) => !c || c.v !== FIT_RULES || /HTTP refused/.test(c.err || '') || now - c.at > (c.read ? 30 : c.tries > 2 ? 10 : 0.25) * DAY;
   const todo = list.filter((o) => old(cache[o.jid || o.url])).slice(0, max), sites = new Map();
-  for (const o of todo) { const h = new URL(o.url).host; sites.set(h, [...(sites.get(h) || []), o]); }
+  for (const o of todo) { const h = http.limiterKey(new URL(o.url).host); sites.set(h, [...(sites.get(h) || []), o]); }
   let read = 0;
   await http.mapLimit([...sites.values()], 6, async (site) => {
     for (const [i, o] of site.entries()) {
@@ -180,7 +181,7 @@ export async function readFits(list, cache, { grad, end, max = 24, now = Date.no
         cache[k] = { v: FIT_RULES, at: now, ...(f.read ? {} : { tries }), ...f };
         read += f.read;
       } catch (e) {
-        if (/HTTP 429|rate-limited/.test(e.message)) return;
+        if (/HTTP 429|HTTP refused|rate-limited/.test(e.message)) return;
         cache[k] = { v: FIT_RULES, at: now, tries, read: 0, err: e.message.slice(0, 60) };
       }
     }
