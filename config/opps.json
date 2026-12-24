@@ -3,7 +3,12 @@
   "repo": "adityasingh2400/jobradar",
   "branch": "opps",
   "grad": 2028,
-  "town": ["Santa Barbara", "Isla Vista", "Goleta", "Carpinteria"],
+  "town": [
+    "Santa Barbara",
+    "Isla Vista",
+    "Goleta",
+    "Carpinteria"
+  ],
   "near": [
     "San Francisco",
     "Bay Area",
@@ -684,6 +689,21 @@
       "org": "Interact",
       "city": "",
       "u": "https://joininteract.com/"
+    },
+    {
+      "n": "UCSB AI Group",
+      "k": "program",
+      "t": "S",
+      "v": 24,
+      "org": "UC Santa Barbara",
+      "city": "Santa Barbara, CA",
+      "u": "https://eric-xw.github.io/",
+      "apply": "https://eric-xw.github.io/",
+      "nofetch": true,
+      "rolling": true,
+      "title": "UCSB AI Group, research with a PhD student",
+      "note": "Agents research on campus, any quarter",
+      "say": "Its alumni work at xAI, OpenAI and Google DeepMind, and 15 undergraduates are on its list. One got in by writing to a PhD student, not the professor. The names are at nlp.cs.ucsb.edu/people.html."
     },
     {
       "n": "Caltech SURF and WAVE",
