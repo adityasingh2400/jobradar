@@ -166,7 +166,7 @@ const OFF = /with \w+ university|research park|graduate level|animator|optical|b
 const GRADS = (t) => /\bgraduate\b/i.test(t) && !/undergrad|bachelor|\bBS\b/i.test(t); // "Graduate AI and GPU Research Intern"
 const SIDE = /thin film|memory test|risk manag|chemist|biolog|synthesis|optics|photonic|wet lab|validation|verification|steering|chassis|\bGTM\b|business (systems|process|operations)|materials|quality|test eng|\bERP\b|support|compliance|policy/i; // real, but not what one would drop everything for
 
-const sameRole = (t) => [...new Set(normName(t).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of)$/.test(w)).sort().join(' ');
+const sameRole = (t) => [...new Set(normName(t).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of|rising|senior|junior|undergrad|undergraduate|students?)$/.test(w)).sort().join(' ');
 const LISTED = /jobright\.ai|vansh\.nyc|linkedin\.com|simplify\.jobs/, LISTS = /^(simplify|vansh|jobright|linkedin|speedy)/; // other people's lists, not the company's own board
 /** Postings that a list still repeats after the company, whose own board we read, has taken them down. */
 function zombies(jobs, now) {
@@ -204,9 +204,12 @@ export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
     out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : town ? 'A' : ''), srcs: ['radar'], prize: 0, note: j.uv ? `Last seen open ${new Date(j.uv).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, their site is not answering` : town ? `In ${town.split(',')[0]}, close to campus` : age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
   }
   out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || (b.opened || 0) - (a.opened || 0));
-  const roles = new Set(); // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role
+  // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role. One he handled at one address does
+  // not come back when a list has it under another.
+  const coOf = (c) => normCompany(c).slice(0, 7).replace(/^cobot$/, 'collabo'), cos = new Set(out.map((o) => coOf(o.org)));
+  const roles = new Set(jobs.filter((j) => cos.has(coOf(j.c || '')) && skip(j)).map((j) => `${coOf(j.c)}|${sameRole(j.t)}`));
   return out.filter((o) => {
-    const co = normCompany(o.org).slice(0, 7).replace(/^cobot$/, 'collabo'), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);
+    const co = coOf(o.org), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);
     if (roles.has(role) || (req && roles.has(req))) return false;
     roles.add(role).add(req);
     const n = (perCo.get(co) || 0) + 1; perCo.set(co, n); return n <= 2;
