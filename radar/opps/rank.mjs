@@ -181,33 +181,43 @@ function zombies(jobs, now) {
 /** One posting can be on two sites of the same company (Slack's and Salesforce's): its number is the same. */
 const reqOf = (u) => (u.match(/^https:\/\/([\w-]+)\.wd\d+\.myworkdayjobs\.com\/.*_([A-Z]*-?\d{4,})(-\d+)?(?:\/|\?|$)/) || []).slice(1, 3).join(':');
 
-/** The best open internships out of the job radar's own data. `skip(job)` hides what is already handled. */
-export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
+/** The kind of work this is about. */
+export const CORE = /software|machine learning|\bML\b|research (eng|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics|full.?stack|backend|infrastructure/i;
+/** One company, however it writes itself: "Palantir", "Palantir Technologies". */
+export const coOf = (c) => normCompany(c || '').slice(0, 7).replace(/^cobot$/, 'collabo').replace(/^kaon$/, 'echoneu');
+
+/**
+ * The best open internships out of the job radar's own data. `skip(job)` hides what is already handled, `dealt(company)`
+ * says which companies are settled and need no second look at an older opening.
+ */
+export function internships(jobs, cfg, skip = () => false, now = Date.now(), dealt = () => true) {
   const out = [], perCo = new Map(), ever = new Set((cfg.evergreen || []).map((n) => n.toLowerCase())), gone = zombies(jobs, now);
   for (const j of jobs) {
     if (j.st !== 'open' || j.k?.includes('prog') || !/us|^remote$|^$/.test(j.rg || '') || // "remote" next to Berlin alone means Germany
       /phd|mba|ms/.test(j.dg || '')) continue;
-    const stays = ever.has((j.c || '').toLowerCase()); // from these few, an opening counts for as long as it is open
+    const direct = Object.keys(j.src || {}).some((k) => !LISTS.test(k)); // on its own job board, not only in other people's lists
+    // From these few, and from the biggest names that are not settled, an opening counts for as long as it is open.
+    const look = j.tr === 'S' && direct && !j.uv && CORE.test(j.t) && !dealt(j.c), stays = look || ever.has((j.c || '').toLowerCase());
     const town = cfg.town?.length && (j.l || []).find((l) => isNear(l, cfg.town)); // close to campus: possible during school
     // a small company with no name yet still counts when the work is exactly his, near home, and on its own job board
-    const aimed = !j.tr && !stays && !town && !j.uv && AIM.test(j.t) && Object.keys(j.src || {}).some((k) => !LISTS.test(k)) && (j.l || []).some((l) => isNear(l, cfg.near));
+    const aimed = !j.tr && !stays && !town && !j.uv && AIM.test(j.t) && direct && (j.l || []).some((l) => isNear(l, cfg.near));
     if (!j.tr && !stays && !town && !aimed) continue;
     if (!/2027|^Summer$|^$/.test(j.s || '') || !j.k?.some((k) => ['swe', 'ai', 'quant'].includes(k)) || skip(j) || gone(j)) continue;
     if (OFF.test(j.t) || GRADS(j.t)) continue;
     if (!town && /^(winter|spring) 2027$/i.test(j.s || '')) continue; // full time while school is on
     const known = j.lv || j.pa || (j.b ? 0 : j.fs), at = known || j.fs, age = (now - at) / DAY;
-    if (age > (town ? 120 : 21) && !(stays && (/^Summer 2027$|^$/.test(j.s || '')))) continue;
+    if (age > (town ? 120 : 21) && !(stays && (/^Summer 2027$|^$/.test(j.s || '') || (look && j.s === 'Summer' && age < 240)))) continue;
     const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = town || near || (j.l || []).find((l) => regionOf(l) === 'us') || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
     if ((j.l || []).length && !where) continue;
-    const core = /software|machine learning|\bML\b|research (eng|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics|full.?stack|backend|infrastructure/i.test(j.t);
-    const base = (j.tr === 'S' || stays ? 58 : j.tr ? 42 : town ? 34 : 30) + (town ? 10 : near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0) + (j.uv ? -8 : 0); // a posting that has been up for a year may never be read
-    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : town ? 'A' : ''), srcs: ['radar'], prize: 0, note: j.uv ? `Last seen open ${new Date(j.uv).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, their site is not answering` : town ? `In ${town.split(',')[0]}, close to campus` : age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
+    const core = CORE.test(j.t);
+    const base = (j.tr === 'S' || stays ? 58 : j.tr ? 42 : town ? 34 : 30) + (town ? 10 : near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (/\b(iOS|Android)\b/.test(j.t) ? -6 : 0) + (age > 300 ? -14 : 0) + (j.uv ? -8 : 0); // a posting that has been up for a year may never be read
+    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, board: j.src?.gh?.i?.replace(/^gh:/, ''), t: j.tr || (stays ? 'S' : town ? 'A' : ''), srcs: ['radar'], prize: 0, note: j.uv ? `Last seen open ${new Date(j.uv).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, their site is not answering` : town ? `In ${town.split(',')[0]}, close to campus` : age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
   }
   out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || (b.opened || 0) - (a.opened || 0));
   // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role. One he handled at one address does
   // not come back when a list has it under another.
-  const coOf = (c) => normCompany(c).slice(0, 7).replace(/^cobot$/, 'collabo').replace(/^kaon$/, 'echoneu'), cos = new Set(out.map((o) => coOf(o.org)));
-  const roles = new Set(jobs.filter((j) => cos.has(coOf(j.c || '')) && skip(j)).map((j) => `${coOf(j.c)}|${sameRole(j.t)}`));
+  const cos = new Set(out.map((o) => coOf(o.org)));
+  const roles = new Set(jobs.filter((j) => cos.has(coOf(j.c)) && skip(j)).map((j) => `${coOf(j.c)}|${sameRole(j.t)}`));
   return out.filter((o) => {
     const co = coOf(o.org), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);
     if (roles.has(role) || (req && roles.has(req))) return false;

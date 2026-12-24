@@ -2,7 +2,8 @@
 //   no       only for doctoral (or graduate) students, people already done with college, or people not in college
 //   price    students need a leave of absence, or it asks for a graduate degree "or equivalent research"
 //   under    undergraduates are named as welcome
-//   from     it starts in the middle of a term ("available to work full-time starting January")
+//   from     it starts in the middle of a term ("available to work full-time starting January"), or on a fixed day before
+//            his finals are over ("must be able to start on June 7")
 //   pay, len, part    "$7,500 a month", "12 weeks", part-time is possible
 // Nothing is guessed: when the text is not readable or not clear, the posting stays as it is.
 
@@ -20,10 +21,11 @@ const ld = (html) => { // many career sites carry the whole posting as structure
   return '';
 };
 
-/** The text of one posting. '' when the site does not give it to a plain request. */
-export async function describe(url) {
+/** The text of one posting. '' when the site does not give it to a plain request. `board`: its Greenhouse board, for a posting shown on the company's own site. */
+export async function describe(url, { board } = {}) {
   const get = (u, o) => http.json(u, { retries: 0, timeout: 15_000, ...o });
   let m;
+  if (board && (m = url.match(/[?&]gh_jid=(\d+)/))) return HTML((await get(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs/${m[1]}`)).content);
   if (/^https:\/\/go\.vansh\.nyc\//.test(url)) { // a public list's short links lead to the employer's page
     const to = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then((r) => r.headers.get('location'), () => '');
     return to && /^https:/.test(to) && !/vansh\.nyc/.test(to) ? describe(to) : '';
@@ -116,8 +118,18 @@ function midTerm(text, wants) {
   return l ? l.match(STARTS)[1].replace(/^./, (c) => c.toUpperCase()) : '';
 }
 
-/** What the text asks for. `grad` is when he finishes ("2028-06"). */
-export function judge(text, grad = '2028-06') {
+const DAY1 = /\b(?:must|required|need|able|available|expected)\b[^.\n]{0,70}\b(?:start|begin|join)\b[^.\n]{0,45}\b(may|june) (\d{1,2})(?:st|nd|rd|th)?\b/i;
+/** "Must be able to start internship on June 7, 2027", while his last exam is on `end` ("2027-06-11"). Two start days to pick from are no problem. */
+function dayOne(wants, end) {
+  const l = wants.find((x) => DAY1.test(x) && !/\bor\b|flexib|\bafter\b|or later|earliest|as early as|between|apply|application|deadline|graduat/i.test(x));
+  if (!l) return '';
+  const [, mo, d] = l.match(DAY1), at = `${end.slice(0, 4)}-${mo.toLowerCase() === 'may' ? '05' : '06'}-${d.padStart(2, '0')}`;
+  const days = new Set(wants.filter((x) => /\b(start|begin|cohort|session|runs?)\b/i.test(x)).flatMap((x) => [...x.matchAll(/\b(may|june) (\d{1,2})\b/gi)].map((m) => m[0].toLowerCase())));
+  return days.size === 1 && at <= end ? `${mo.replace(/^./, (c) => c.toUpperCase())} ${Number(d)}` : '';
+}
+
+/** What the text asks for. `grad` is when he finishes ("2028-06"), `end` the last day of the school year before the summer. */
+export function judge(text, grad = '2028-06', end = '2027-06-11') {
   text = text.replace(/[‘’]/g, "'");
   if (text.length < 300) return { read: 0 };
   const out = { read: 1, ...facts(text) }, wants = text.split(/\n+|(?<=[.;])\s+/);
@@ -143,17 +155,17 @@ export function judge(text, grad = '2028-06') {
   if (leave) { out.price = 'Students need a leave of absence'; out.line = leave.trim().slice(0, 240); }
   else if (!under && (phd || ms)) { out.price = 'Asks for a graduate degree or equal research'; out.line = (phd || ms).trim().slice(0, 240); }
   if (under2(wants)) out.under = 1;
-  const from = midTerm(text, wants);
+  const from = midTerm(text, wants) || dayOne(wants, end);
   if (from) out.from = from;
   return out;
 }
 
-export const FIT_RULES = 6; // raise it when postings are read differently
+export const FIT_RULES = 7; // raise it when postings are read differently
 /**
  * Reads the postings near the top that were not read yet, one at a time per site. `cache` is kept by id: what a posting asks
  * for rarely changes, so it is read again after a month. A site that says "too fast" is left alone until the next run.
  */
-export async function readFits(list, cache, { grad, max = 24, now = Date.now(), text = describe, pause = 1500 } = {}) {
+export async function readFits(list, cache, { grad, end, max = 24, now = Date.now(), text = describe, pause = 1500 } = {}) {
   const old = (c) => !c || c.v !== FIT_RULES || now - c.at > (c.read ? 30 : c.tries > 2 ? 10 : 0.25) * DAY;
   const todo = list.filter((o) => old(cache[o.jid || o.url])).slice(0, max), sites = new Map();
   for (const o of todo) { const h = new URL(o.url).host; sites.set(h, [...(sites.get(h) || []), o]); }
@@ -163,7 +175,7 @@ export async function readFits(list, cache, { grad, max = 24, now = Date.now(), 
       const k = o.jid || o.url, tries = (cache[k]?.tries || 0) + 1;
       if (i) await new Promise((r) => setTimeout(r, pause));
       try {
-        const f = judge(await text(o.url), grad);
+        const f = judge(await text(o.url, o), grad, end);
         cache[k] = { v: FIT_RULES, at: now, ...(f.read ? {} : { tries }), ...f };
         read += f.read;
       } catch (e) {

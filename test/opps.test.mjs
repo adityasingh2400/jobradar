@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normName, cleanUrl, prizeOf, highSchoolOnly, deadlineOf, startOf, hostTier, pageState, announces, postId, linkKey, DAY } from '../radar/opps/lib.mjs';
-import { merge, score, pick, internships, alive, fromWatch, unsure, expected, boardPrograms, watchFor, clash, mark, nameMarks, namesIn } from '../radar/opps/rank.mjs';
+import { merge, score, pick, internships, alive, fromWatch, unsure, expected, boardPrograms, watchFor, clash, mark, nameMarks, namesIn, coOf } from '../radar/opps/rank.mjs';
 import { fromAiSafety, fromApart, fromHiring, fromConferences, fromContests, fromMind, fromCampus, workshops } from '../radar/opps/sources.mjs';
 import { judge, latestGrad, readFits } from '../radar/opps/fit.mjs';
 import { check } from '../radar/opps/scout.mjs';
@@ -140,6 +140,14 @@ assert.ok(score(mats, W, now) > score(val, cfg, now) + 20, 'MATS above a validat
 assert.ok(score(jobsOf({ t: 'Software Engineer Intern', pa: now - 3_600_000 })[0], cfg, now) > score(jobsOf({ t: 'Software Engineer Intern', pa: now - 15 * DAY })[0], cfg, now) + 20);
 assert.equal(jobsOf({ t: 'Software Engineer Intern', pa: now - 60 * DAY }).length, 0);
 assert.equal(jobsOf({ t: 'Software Engineer Intern', c: cfg.evergreen[0], pa: now - 60 * DAY }).length, 1); // some are worth it for as long as they are open
+{ // a big name that is not settled: open is open. Otherwise an opening is only worth it while it is new
+  const old = (o, dealt) => internships([job({ t: 'Software Engineer Intern', tr: 'S', c: 'Apple', s: 'Summer', src: { apple: { o: 1, ls: now } }, pa: now - 200 * DAY, ...o })], cfg, undefined, now, dealt).length;
+  assert.deepEqual([old({}, () => false), old({}, () => true), old({})], [1, 0, 0]);
+  assert.equal(old({ tr: 'A' }, () => false), 0); // only the biggest names
+  assert.equal(old({ src: { simplify: { o: 1, ls: now } } }, () => false), 0); // and only while their own board still has it
+  assert.equal(old({ t: 'Business Intern' }, () => false), 0); assert.equal(old({ pa: now - 300 * DAY }, () => false), 0); // last year's summer
+  assert.equal(coOf('Palantir'), coOf('Palantir Technologies'));
+}
 assert.equal(jobsOf({ t: 'Software Engineer Intern', b: 1 })[0].opened, null); // first seen under new rules is not "just opened"
 
 // programs on job boards: one line each, and never a doctoral one
@@ -183,6 +191,13 @@ assert.equal(said('As a user research engineer you will train models in PyTorch.
 assert.equal(said('Work with user researchers and designers on new features.').no, undefined);
 assert.equal(said('Internship Work Period: Must be available to work starting January 2026 and full-time during a 10-12 week period.').from, 'January');
 for (const t of ['Internship Work Period: Must be available to work full-time during a 10-12 week period starting May or June.', 'Start dates for this full-time role are typically between January and August 2027.', 'This is a full-time internship. Applications are reviewed starting in January.', 'Must be available to work part-time starting February.']) assert.equal(said(t).from, undefined, t);
+// a first day that nobody can move, before his last exam
+assert.equal(said('Interest in the financial markets. Must be able to start internship on June 7, 2027.').from, 'June 7');
+for (const t of ['Must be able to start internship on June 14, 2027.', 'Must be able to start on May 24 or June 21, 2027.', 'You must be available for one of our cohorts. Cohort 1 must start on May 24, 2027. Cohort 2 must start on June 21, 2027.', 'You must apply before June 7 to be able to start in the fall.', 'The team will begin a new project in June 7 countries.']) assert.equal(said(t).from, undefined, t);
+{ // a posting shown on the company's own site is read from its Greenhouse board
+  const seen = []; await readFits([{ jid: 'gh:8052083', url: 'https://www.hrt.com/careers/job/?gh_jid=8052083', board: 'wehrtyou' }], {}, { grad: '2028-06', now, pause: 0, text: async (u, o) => { seen.push(o.board); return ''; } });
+  assert.deepEqual(seen, ['wehrtyou']);
+}
 // the field of study can take a whole line, and a pay paragraph that lists every degree does not open the door
 assert.match(said('Current enrollment in a Computer Science, Electrical Engineering or Robotics with emphasis on AI, Machine Learning and Computer Vision or related degree-seeking program at the Master\u2019s or Doctorate level.\nActual pay will be determined based on several factors, including degree-seeking academic program (PhD, Master\u2019s, Bachelor\u2019s, etc).').no, /students only/);
 assert.equal(said('Currently enrolled in a degree program in Computer Science or a related field at the Bachelor\u2019s, Master\u2019s or Doctorate level.').no, undefined);

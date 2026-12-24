@@ -53,6 +53,8 @@ function handled() {
   const marks = new Set(CLOUD ? JSON.parse(process.env.OPPS_HANDLED || '[]') : ownHandled()), has = (s) => !!s && marks.has(R.mark(s));
   return {
     job: (j) => [j.id, linkKey(j.u), `${j.c}|${j.t}`.toLowerCase()].some(has),
+    /** Is this company settled? Without the list nobody knows, and nothing changes. */
+    dealt: (c) => !has('co:*') || has('co:' + R.coOf(c)),
     opp: (o) => [oppId(o), linkKey(o.url)].some(has) || [o.title, o.watch?.n].filter(Boolean).some((t) => R.namesIn(t).some(has)),
   };
 }
@@ -65,7 +67,8 @@ function ownHandled() {
   } catch (e) { log('tracker not read, using the last copy:', e.message.slice(0, 80)); }
   const h = load('handled.json', { ids: [], titles: [] }), a = load('applied.json', { ids: [], names: [] });
   const names = [...load('done.json', []), ...(a.names || [])].filter((n) => n.length > 3);
-  return [...new Set([...[...h.ids, ...a.ids, ...h.titles].filter(Boolean).map(R.mark), ...names.flatMap(R.nameMarks)])].sort();
+  const cos = [...h.titles.map((t) => t.split('|')).filter(([, t]) => R.CORE.test(t || '')).map(([c]) => c), ...(a.cos || [])].map((c) => 'co:' + R.coOf(c));
+  return [...new Set([...[...h.ids, ...a.ids, ...h.titles, ...cos, 'co:*'].filter(Boolean).map(R.mark), ...names.flatMap(R.nameMarks)])].sort();
 }
 /** Tells the cloud run what to leave out, when that changed. */
 function shareHandled() {
@@ -171,7 +174,7 @@ function rank() {
   const now = Date.now(), mine = handled();
   const opps = everything(now).filter((o) => !mine.opp(o) && !(o.status === 'opens soon' && Date.parse(o.watch?.expect) > now));
   const have = new Set(opps.map((o) => postId(o.url)).filter(Boolean));
-  const jobs = R.internships(radarJobs(), cfg, (j) => have.has(postId(j.u) || j.id) || mine.job(j), now);
+  const jobs = R.internships(radarJobs(), cfg, (j) => have.has(postId(j.u) || j.id) || mine.job(j), now, mine.dealt);
   // Devpost and Cerebral Valley give no date, but what was not in their lists an hour ago is new. (Luma's search comes and
   // goes, and MLH lists an event long before one can apply, so for those two it would prove nothing.)
   const first = load('first.json', {}), fits = load('fits.json', {});
@@ -193,7 +196,7 @@ function rank() {
 /** Before a posting from a job board makes the front page, its own text is read once: may an undergraduate apply at all? */
 async function readTop(max) {
   const list = rank().filter((o) => o.jid && !o.watch), jobs = list.filter((o) => o.kind === 'internship').slice(0, 80), fits = load('fits.json', {});
-  const r = await readFits([...jobs.slice(0, 15), ...list.filter((o) => o.kind !== 'internship'), ...jobs.slice(15)], fits, { grad: `${cfg.grad}-06`, max });
+  const r = await readFits([...jobs.slice(0, 15), ...list.filter((o) => o.kind !== 'internship'), ...jobs.slice(15)], fits, { grad: `${cfg.grad}-06`, end: (cfg.terms || []).map((t) => t[1]).find((d) => Date.parse(d) > Date.now() && /-0[56]-/.test(d)), max });
   save('fits.json', fits);
   const no = Object.values(fits).filter((f) => f.no).length;
   if (r.todo) log(`read ${r.read} of ${r.todo} postings; ${no} known are not for him`);
