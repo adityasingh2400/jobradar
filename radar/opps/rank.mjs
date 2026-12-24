@@ -161,7 +161,7 @@ function soon(t, now) {
   return d < 0 ? 0 : d <= 1.5 ? 28 : d <= 3 ? 14 : d <= 7 ? 10 : d <= 14 ? 5 : 0;
 }
 
-const OFF = /research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
+const OFF = /with \w+ university|research park|research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
 const SIDE = /thin film|risk manag|chemist|biolog|synthesis|optics|photonic|wet lab|validation|verification|steering|chassis|\bGTM\b|business (systems|process|operations)|materials|quality|test eng|\bERP\b|support|compliance|policy/i; // real, but not what one would drop everything for
 
 const sameRole = (t) => [...new Set(normName(t).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of)$/.test(w)).sort().join(' ');
@@ -185,16 +185,17 @@ export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
   for (const j of jobs) {
     if (j.st !== 'open' || j.k?.includes('prog') || !/us|remote|^$/.test(j.rg || '') || /phd|mba|ms/.test(j.dg || '')) continue;
     const stays = ever.has((j.c || '').toLowerCase()); // from these few, an opening counts for as long as it is open
-    if (!j.tr && !stays) continue;
+    const town = cfg.town?.length && (j.l || []).find((l) => isNear(l, cfg.town)); // close to campus: possible during school
+    if (!j.tr && !stays && !town) continue;
     if (!/2027|^Summer$|^$/.test(j.s || '') || !j.k?.some((k) => ['swe', 'ai', 'quant'].includes(k)) || skip(j) || gone(j)) continue;
     if (OFF.test(j.t)) continue;
     const known = j.lv || j.pa || (j.b ? 0 : j.fs), at = known || j.fs, age = (now - at) / DAY;
-    if (age > 21 && !(stays && (/^Summer 2027$|^$/.test(j.s || '')))) continue;
-    const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = near || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
+    if (age > (town ? 120 : 21) && !(stays && (/^Summer 2027$|^$/.test(j.s || '')))) continue;
+    const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = town || near || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
     if ((j.l || []).length && !where) continue;
     const core = /software|machine learning|\bML\b|research (eng|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics|full.?stack|backend|infrastructure/i.test(j.t);
-    const base = (j.tr === 'S' || stays ? 58 : 42) + (near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0) + (j.uv ? -8 : 0); // a posting that has been up for a year may never be read
-    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : ''), srcs: ['radar'], prize: 0, note: j.uv ? `Last seen open ${new Date(j.uv).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, their site is not answering` : age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
+    const base = (j.tr === 'S' || stays ? 58 : j.tr ? 42 : 34) + (town ? 10 : near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0) + (j.uv ? -8 : 0); // a posting that has been up for a year may never be read
+    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : town ? 'A' : ''), srcs: ['radar'], prize: 0, note: j.uv ? `Last seen open ${new Date(j.uv).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, their site is not answering` : town ? `In ${town.split(',')[0]}, close to campus` : age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
   }
   out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || (b.opened || 0) - (a.opened || 0));
   const roles = new Set(); // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role

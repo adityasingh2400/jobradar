@@ -163,6 +163,8 @@ assert.deepEqual(said('Currently pursuing a Bachelor\'s degree. The hourly rate 
 assert.equal(said('This fellowship is for PhD students and postdocs who want to turn questions into evaluations.').no, 'PhD students only');
 assert.equal(said('A recently completed PhD in Computer Science, or a defense expected soon.').no, 'PhD students only');
 assert.equal(said('Candidates cannot be enrolled in an accredited U.S. university').no, 'Not for people in college');
+assert.equal(said("We're looking for exceptional University of Waterloo co-op students who want to work on the systems that run frontier models.").no, 'Only for students of University of Waterloo');
+for (const t of ['Must be enrolled in an Accredited University as a student.', 'We are looking for students from Stanford University, Duke University and others.', 'Open to students at UC Santa Barbara and the University of California only.', 'Founded at Stanford University, we are looking for curious interns.']) assert.equal(said(t).no, undefined, t);
 assert.match(said('Currently pursuing or recently completed a graduate degree (MS or PhD, or equivalent research experience)').price, /or equal research/);
 assert.equal(said('We raised $30M at a $300M valuation. $5 a month plan.').pay, undefined);
 assert.equal(judge('short').read, 0); assert.equal(latestGrad('graduating December 2027 or later'), 0);
@@ -254,6 +256,9 @@ assert.deepEqual(pick([{ org: 'Lab', kind: 'fellowship', score: 9 }, { org: 'Lab
     j({ c: 'Salesforce', t: 'Summer 2027 Intern - Research, Undergrad', u: 'https://salesforce.wd12.myworkdayjobs.com/Futureforce/job/CA/Research_JR371631-1', src: { wd: {} } }),
     j({ c: 'Slack', t: 'Summer 2027 Intern - Slack Research', u: 'https://salesforce.wd12.myworkdayjobs.com/Slack/job/CA/Research_JR371631', src: { wd: {} } })];
   assert.deepEqual(internships(jobs, cfg, () => false, now).map((o) => o.org).sort(), ['Five Rings', 'Quiet Bank', 'Salesforce']);
+  // software work in his college town counts without a famous name; another school's program does not
+  const local = internships([j({ c: 'Small Co', t: 'Software Intern', u: 'https://sc.com/1', tr: '', l: ['Goleta, CA, US'], fs: now - 60 * DAY }), j({ c: 'Other Co', t: 'Software Intern', u: 'https://oc.com/1', tr: '', l: ['Dallas, TX'] }), j({ c: 'Big', t: 'Software Engineer Co-op with Drexel University', u: 'https://big.com/1' })], cfg, () => false, now);
+  assert.deepEqual(local.map((o) => [o.org, o.note]), [['Small Co', 'In Goleta, close to campus']]);
   assert.match(internships([j({ c: 'Silent', t: 'Software Intern', u: 'https://s.com/1', uv: now - 5 * DAY })], cfg, () => false, now)[0].note, /^Last seen open \w+ \d+, their site is not answering/);
 }
 console.log('opps: all checks passed');

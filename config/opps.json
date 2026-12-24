@@ -3,6 +3,7 @@
   "repo": "adityasingh2400/jobradar",
   "branch": "opps",
   "grad": 2028,
+  "town": ["Santa Barbara", "Isla Vista", "Goleta", "Carpinteria"],
   "near": [
     "San Francisco",
     "Bay Area",

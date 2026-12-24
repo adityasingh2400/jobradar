@@ -94,6 +94,16 @@ export function facts(text) {
 /** Undergraduates are named, as students: "pursuing a bachelor's", "undergrads welcome". */
 const under2 = (wants) => wants.some((l) => /\bundergrad\w*|\bbachelor/i.test(l) && /welcome|open to|eligible|pursuing|enrolled|student|encourage/i.test(l) && !/completed|holds?\b|have a/i.test(l));
 
+/** Open to the students of one school, not his: "exceptional University of Waterloo co-op students". */
+const ONLY = /\b(looking for|seeking|recruiting|only|exclusive(ly)?|reserved|restricted|limited to|eligible for|must be|currently enrolled|open to)\b/i;
+const SCHOOL = /\b(University|College|Institute) of (?!Technology)[A-Z][\w'-]+( [A-Z][\w'-]+)?|\b([A-Z][\w'-]+ ){1,2}(University|College)\b|\b(UIUC|Georgia Tech|Virginia Tech|Caltech|MIT)\b/g;
+const NOT_A_SCHOOL = /^(An?|The|Any|Your|Our|This|Accredited|American|Canadian|U\.?S\.?|State|Local|Major|Top|Leading|Graduate|Research|Four-Year|Community|Current|Junior|Recognized|International|Is|At|In)\b/i;
+function oneSchool(l) {
+  if (!ONLY.test(l) || !/\b(students?|co-?op|undergrad\w*|work term)\b/i.test(l) || /such as|\blike\b|e\.g\.|similar|including|other (universit|school)|prefer|a plus/i.test(l)) return '';
+  const names = [...new Set((l.match(SCHOOL) || []).map((n) => n.trim()).filter((n) => !NOT_A_SCHOOL.test(n)))];
+  return names.length === 1 && !/California|Santa Barbara/i.test(names[0]) ? names[0] : '';
+}
+
 /** What the text asks for. `grad` is when he finishes ("2028-06"). */
 export function judge(text, grad = '2028-06') {
   text = text.replace(/[‘’]/g, "'");
@@ -110,6 +120,8 @@ export function judge(text, grad = '2028-06') {
   if (done) return no('Needs a finished degree', done);
   const away = wants.find((l) => /\bcan(not|'t) be (currently )?enrolled\b|\bnot (currently )?enrolled in (a |an )?(college|university|degree)/i.test(l));
   if (away) return no('Not for people in college', away);
+  const one = wants.find(oneSchool);
+  if (one) return no(`Only for students of ${oneSchool(one)}`, one);
   const last = latestGrad(text), his = Date.UTC(Number(grad.slice(0, 4)), Number(grad.slice(5)) - 1, 1);
   if (last && last < his - 20 * DAY) return no(`For people who graduate by ${new Date(last).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`);
   const leave = wants.find((l) => LEAVE.test(l) && /student|universit|school|enroll|studies|degree|graduat/i.test(l)); // not the staff benefit
@@ -119,7 +131,7 @@ export function judge(text, grad = '2028-06') {
   return out;
 }
 
-export const FIT_RULES = 3; // raise it when postings are read differently
+export const FIT_RULES = 4; // raise it when postings are read differently
 /**
  * Reads the postings near the top that were not read yet, one at a time per site. `cache` is kept by id: what a posting asks
  * for rarely changes, so it is read again after a month. A site that says "too fast" is left alone until the next run.

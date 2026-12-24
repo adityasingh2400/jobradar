@@ -300,6 +300,22 @@
   [
    "turing",
    "Turing"
+  ],
+  [
+   "fastspring",
+   "FastSpring"
+  ],
+  [
+   "hginsights",
+   "HG Insights"
+  ],
+  [
+   "impact",
+   "impact.com"
+  ],
+  [
+   "logicmonitor",
+   "LogicMonitor"
   ]
  ],
  "lever": [
@@ -680,6 +696,18 @@
   [
    "agi-inc",
    "AGI Inc"
+  ],
+  [
+   "appfolio",
+   "AppFolio"
+  ],
+  [
+   "simular",
+   "Simular"
+  ],
+  [
+   "alpha-design-ai-inc",
+   "ChipAgents"
   ]
  ]
 }

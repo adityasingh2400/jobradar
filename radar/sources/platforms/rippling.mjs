@@ -106,7 +106,7 @@ export default {
     return { key: `rippling:${p.slug.toLowerCase()}`, company: company || p.slug, slug: p.slug };
   },
 
-  seedInstances: [],
+  seedInstances: [['evidation', 'Evidation'], ['parentsquare', 'ParentSquare'], ['quintessent', 'Quintessent']].map(([slug, company]) => ({ key: `rippling:${slug}`, company, slug })),
 
   canon(url) {
     const p = parse(url);
