@@ -20,8 +20,10 @@
 // intern titles. That is a heuristic stop, so complete=true only when every keyword search was
 // exhausted to its natural end.
 //
-// Some tenants (IBM careers.ibm.com, Delta) sit behind an AWS WAF JS challenge (HTTP 202 +
-// x-amzn-waf-action: challenge) that plain HTTP cannot pass; poll() throws a clear error for them.
+// Some tenants (Delta) sit behind an AWS WAF JS challenge (HTTP 202 + x-amzn-waf-action: challenge)
+// that plain HTTP cannot pass; poll() throws a clear error for them. IBM's job pages are behind one too,
+// but its careers page (www.ibm.com/careers/search) gets its list from an open search service, so IBM is
+// read there: all postings marked "Internship", with place and date, in two or three requests.
 
 const DEFAULT_KEYWORDS = ['intern', 'co-op'];
 const MAX_PAGES_PER_KEYWORD = 20;
@@ -222,6 +224,35 @@ function instanceFor(tenant, fromHost, locale, portal, company) {
   };
 }
 
+const IBM_FIELDS = { level: 'field_keyword_18', country: 'field_keyword_05', city: 'field_keyword_19' };
+export async function pollIbm(ctx) {
+  const items = [], size = 100;
+  let total = Infinity, seen = 0;
+  for (let from = 0; from < total && from < 1000; from += size) {
+    const d = await ctx.http.json('https://www-api.ibm.com/search/api/v2', { method: 'POST', timeout: 30_000, body: {
+      appId: 'careers', scopes: ['careers2'], lang: 'zz', localeSelector: {}, sm: { query: '', lang: 'zz' }, query: { bool: { must: [] } },
+      post_filter: { term: { [IBM_FIELDS.level]: 'Internship' } }, sort: [{ dcdate: 'desc' }, { _score: 'desc' }], from, size,
+      _source: ['title', 'url', 'dcdate', IBM_FIELDS.country, IBM_FIELDS.city],
+    } });
+    const hits = d?.hits?.hits;
+    if (!Array.isArray(hits) || !Number.isFinite(d.hits.total?.value)) throw new Error('IBM: the search service answered without a list');
+    total = d.hits.total.value; seen += hits.length;
+    for (const { _source: x } of hits) {
+      const id = (String(x.url).match(/[?&]jobId=(\d+)/) || [])[1], title = ctx.http.htmlText(x.title || '');
+      if (!id || !ctx.isInternTitle(title)) continue;
+      // "Casablanca, MA" is Morocco here: the two letters are a country, so the country's name goes in their place
+      const country = [x[IBM_FIELDS.country]].flat()[0] || '', city = String(x[IBM_FIELDS.city] || '').replace(/,\s*[A-Z]{2}$/, '');
+      items.push({
+        sid: `avature:ibmglobal:${id}`, title, url: `https://careers.ibm.com/careers/JobDetail?jobId=${id}`,
+        locations: [[/^multiple/i.test(city) ? '' : city, country].filter(Boolean).join(', ')].filter(Boolean),
+        postedAt: /^\d{4}-\d\d-\d\d/.test(x.dcdate || '') ? `${x.dcdate.slice(0, 10)}T00:00:00Z` : null, comp: null,
+      });
+    }
+    if (hits.length < size) break;
+  }
+  return { complete: seen >= total, items };
+}
+
 export default {
   id: 'avature',
   label: 'Avature',
@@ -239,11 +270,13 @@ export default {
     instanceFor('bloomberg', 'bloomberg.avature.net', '', 'careers', 'Bloomberg'),
     instanceFor('ea', 'jobs.ea.com', 'en_US', 'careers', 'Electronic Arts'),
     instanceFor('deloitteus', 'apply.deloitte.com', 'en_US', 'careers', 'Deloitte'),
+    instanceFor('ibmglobal', 'careers.ibm.com', '', 'careers', 'IBM'),
   ],
 
   canon: canonOf,
 
   async poll(inst, ctx) {
+    if (inst.key === 'avature:ibmglobal:careers') return pollIbm(ctx);
     const origin = `https://${inst.host}`;
     const portalBase = `${origin}${inst.locale ? `/${inst.locale}` : ''}/${inst.portal}`;
     let requests = 0;

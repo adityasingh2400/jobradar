@@ -169,8 +169,10 @@ export async function discover({ adapters, http, prev = null, health = {}, log =
   // Adapter-provided seed instances (platform adapters may know important tenants).
   for (const a of platforms) {
     for (const inst of a.seedInstances || []) {
-      if (!inst?.key || found.has(inst.key)) continue;
-      found.set(inst.key, { a: a.id, inst, names: { [inst.company || '']: 1 }, last: Date.now(), internLast: 0, n: 0, seed: true });
+      if (!inst?.key) continue;
+      // Named by us, so it stays: neither old links nor failures (a reader can be fixed) take it off the list.
+      if (found.has(inst.key)) Object.assign(found.get(inst.key), { seed: true, named: true });
+      else found.set(inst.key, { a: a.id, inst, names: { [inst.company || '']: 1 }, last: Date.now(), internLast: 0, n: 0, seed: true, named: true });
     }
   }
 
@@ -178,7 +180,7 @@ export async function discover({ adapters, http, prev = null, health = {}, log =
   const instances = [];
   let retired = 0;
   for (const [key, f] of found) {
-    if (isDead(health[key], now)) { retired++; continue; }
+    if (!f.named && isDead(health[key], now)) { retired++; continue; }
     const company = Object.entries(f.names).sort((a, b) => b[1] - a[1])[0]?.[0] || f.inst.company || '';
     const tier = tierOf(company);
     const recentIntern = f.internLast && now - f.internLast < 240 * DAY;

@@ -282,6 +282,18 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   l = await look([[1, 2, 3], []]); assert.deepEqual([l.items.length, l.complete], [3, false]);
 }
 
+// 14b. IBM comes from its own search service: two pages, only internships by title, place and day
+{
+  const { pollIbm, default: av } = await import('../radar/sources/platforms/avature.mjs'), http = await import('../radar/lib/http.mjs'), asked = [];
+  const hit = (n, title, city) => ({ _source: { title, url: `https://careers.ibm.com/careers/JobDetail?jobId=${n}`, dcdate: '2026-12-23', field_keyword_05: 'United States', field_keyword_19: city } });
+  const all = [...Array(100)].map((_, i) => hit(1000 + i, i % 2 ? 'Data Engineer' : 'Software Developer Intern 2027', i ? 'Austin, US' : 'Casablanca, MA')).concat(hit(5000, 'Research Intern 2027', 'Multiple Cities'));
+  const r = await pollIbm({ isInternTitle: (x) => /intern\b/i.test(x), http: { ...http, json: async (u, o) => { asked.push(o.body.from); return { hits: { total: { value: 101 }, hits: all.slice(o.body.from, o.body.from + o.body.size) } }; } } });
+  assert.deepEqual([asked, r.complete, r.items.length], [[0, 100], true, 51]);
+  assert.deepEqual([r.items[0].sid, r.items[0].locations, r.items[0].postedAt, r.items[50].locations], ['avature:ibmglobal:1000', ['Casablanca, United States'], '2026-12-23T00:00:00Z', ['United States']]); // the test's country, never the letters MA
+  assert.equal(av.canon(r.items[0].url), r.items[0].sid);
+  await assert.rejects(pollIbm({ isInternTitle: () => true, http: { ...http, json: async () => ({}) } }));
+}
+
 // 15. a company that joins the list of good ones counts at once, also for postings that are already known
 {
   const jobs = JSON.parse(files['jobs.json']).map((j, i) => ({ ...j, tr: '', ...(i ? {} : { c: 'Kaon' }) })), en = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
