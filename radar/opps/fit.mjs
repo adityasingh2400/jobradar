@@ -1,14 +1,16 @@
-// A title does not say who may apply. For the postings that would make the front page, this reads the posting itself, once,
-// and looks for the few sentences that rule an undergraduate out or put a price on it:
-//   no     only for PhD (or master's) students, or for people who have finished their degree before his
-//   price  students need a leave of absence, or it asks for a year away
+// A title does not say who may apply. For the postings that would make the front page, this reads the posting itself, once:
+//   no       only for doctoral (or graduate) students, people already done with college, or people not in college
+//   price    students need a leave of absence, or it asks for a graduate degree "or equivalent research"
+//   under    undergraduates are named as welcome
+//   pay, len, part    "$7,500 a month", "12 weeks", part-time is possible
 // Nothing is guessed: when the text is not readable or not clear, the posting stays as it is.
 
 import * as http from '../lib/http.mjs';
 import { DAY } from './lib.mjs';
-import { textOf } from './render.mjs';
 
-const HTML = (h = '') => http.htmlText(http.htmlText(h)); // Greenhouse sends its HTML escaped, so it needs two passes
+/** Every paragraph and bullet on a line of its own: "PhD in biology" in one bullet says nothing about the next. */
+const lines = (h = '') => h.replace(/<(script|style|svg|noscript)[\s\S]*?<\/\1>/gi, ' ').split(/<\/(?:li|p|div|h\d|tr|section)>|<br\s*\/?>|\n/i).map(http.htmlText).filter(Boolean).join('\n');
+const HTML = (h = '') => lines(/&lt;\w/.test(h) ? h.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') : h); // Greenhouse sends its HTML escaped
 const ld = (html) => { // many career sites carry the whole posting as structured data
   for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) try {
     const d = JSON.parse(m[1]), j = [d, ...(d['@graph'] || []), ...(Array.isArray(d) ? d : [])].find((x) => x?.['@type'] === 'JobPosting');
@@ -18,32 +20,38 @@ const ld = (html) => { // many career sites carry the whole posting as structure
 };
 
 /** The text of one posting. '' when the site does not give it to a plain request. */
-export async function describe(url, board = '') {
-  if (/^https:\/\/go\.vansh\.nyc\//.test(url)) { // a public list's short links lead to the employer's page
-    const to = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then((r) => r.headers.get('location'), () => '');
-    if (to && /^https:/.test(to) && !/vansh\.nyc/.test(to)) return describe(to, board);
-    return '';
-  }
+export async function describe(url) {
   const get = (u, o) => http.json(u, { retries: 0, timeout: 15_000, ...o });
   let m;
-  if ((m = url.match(/greenhouse\.io\/(?:embed\/)?([\w-]+)\/jobs\/(\d+)/)) || (board && (m = url.match(/gh_jid=(\d+)/)) && (m = [0, board, m[1]]))) return HTML((await get(`https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs/${m[2]}`)).content);
+  if (/^https:\/\/go\.vansh\.nyc\//.test(url)) { // a public list's short links lead to the employer's page
+    const to = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then((r) => r.headers.get('location'), () => '');
+    return to && /^https:/.test(to) && !/vansh\.nyc/.test(to) ? describe(to) : '';
+  }
+  if ((m = url.match(/greenhouse\.io\/(?:embed\/)?([\w-]+)\/jobs\/(\d+)/))) return HTML((await get(`https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs/${m[2]}`)).content);
   if ((m = url.match(/jobs\.ashbyhq\.com\/([^/]+)\/([0-9a-f-]{36})/i))) {
-    const r = await get('https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting', { method: 'POST', body: { operationName: 'ApiJobPosting', variables: { organizationHostedJobsPageName: decodeURIComponent(m[1]), jobPostingId: m[2] }, query: 'query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) { jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName, jobPostingId: $jobPostingId) { descriptionHtml } }' } });
-    return HTML(r.data?.jobPosting?.descriptionHtml || '');
+    const r = await get('https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting', { method: 'POST', body: { operationName: 'ApiJobPosting', variables: { organizationHostedJobsPageName: decodeURIComponent(m[1]), jobPostingId: m[2] }, query: 'query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) { jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName, jobPostingId: $jobPostingId) { descriptionHtml compensationTierSummary } }' } });
+    const p = r.data?.jobPosting;
+    return p ? `${HTML(p.descriptionHtml || '')}\n${p.compensationTierSummary || ''}` : '';
   }
   if ((m = url.match(/jobs\.lever\.co\/([^/]+)\/([0-9a-f-]{36})/i))) { const j = await get(`https://api.lever.co/v0/postings/${m[1]}/${m[2]}`); return [j.descriptionPlain, ...(j.lists || []).map((l) => `${l.text}\n${HTML(l.content)}`), j.additionalPlain].join('\n'); }
-  if ((m = url.match(/^https:\/\/([\w-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)\/(job\/.+?)(?:\/apply)?(?:\?|$)/))) return HTML((await get(`https://${m[1]}.${m[2]}.myworkdayjobs.com/wday/cxs/${m[1]}/${m[3]}/${m[4]}`)).jobPostingInfo?.jobDescription || '');
+  if ((m = url.match(/^https:\/\/([\w-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Za-z]{2}\/)?([^/]+)\/(job\/.+?)(?:\/apply)?(?:\?|$)/))) return HTML((await get(`https://${m[1]}.${m[2]}.myworkdayjobs.com/wday/cxs/${m[1]}/${m[3]}/${m[4]}`)).jobPostingInfo?.jobDescription || '');
   if ((m = url.match(/apply\.careers\.microsoft\.com\/careers\/job\/(\d+)/))) return HTML((await get(`https://apply.careers.microsoft.com/api/pcsx/position_details?position_id=${m[1]}&domain=microsoft.com&hl=en`)).data?.jobDescription || '');
+  if ((m = url.match(/jobs\.apple\.com\/[^/]+\/details\/(\d+)/))) { const j = (await get(`https://jobs.apple.com/api/v1/jobDetails/${m[1]}?locale=en-us`)).res || {}; return ['jobSummary', 'description', 'responsibilities', 'minimumQualifications', 'preferredQualifications', 'educationAndExperience', 'additionalRequirements'].map((k) => HTML(typeof j[k] === 'string' ? j[k] : '')).filter(Boolean).join('\n'); }
   if (/linkedin\.com|jobright\.ai|simplify\.jobs|vansh\.nyc/.test(url)) return ''; // someone else's page about the posting
   const html = await http.text(url, { retries: 0, timeout: 15_000 });
-  return ld(html) || textOf(html);
+  return ld(html) || lines(html);
 }
 
-const UNDER = /\b(bachelor|undergrad\w*|b\.?s\.?\b|b\.?a\.?\b(?! ?ck)|bs\/ms|rising (junior|senior)|junior|sophomore|(3rd|third)[- ]year|college student|associate'?s|no degree|any degree|high school)/i;
+const UNDER = /\b(bachelor|undergrad\w*|b\.?s\.?\b|b\.?a\.?\b(?! ?ck)|bs\/ms|rising (junior|senior)|junior|sophomore|(3rd|third)[- ]year|college student|associate'?s|no degree|any degree|self[- ]taught)/i;
 // Only what is stated as a condition counts. "Alongside fellow doctoral candidates" is colour, "PhD preferred" is a wish.
-const PHD = /\b(enrolled|pursuing|working towards?|studying for|accepted|admitted|completing|registered|current(ly)?|must|required?|requires|minimum)\b[^.\n]{0,90}\b(ph\.?\s?d|doctora(l|te))\b|\b(ph\.?\s?d\.?|doctoral)( students?| candidates?| degree)? (only|required|is required|are required)\b/i;
-const WISH = /prefer|a plus|bonus|nice to have|ideal|desired|alongside|equivalent/i;
-const GRAD = /\b(enrolled|pursuing)\b[^.\n]{0,60}\b(master'?s|m\.?s\.?|graduate degree|graduate program|advanced degree)\b/i;
+const D = String.raw`(ph\.?\s?ds?|doctora(l|te)s?)`;
+const PHD = new RegExp([
+  String.raw`\b(enrolled|pursuing|working towards?|studying for|accepted|admitted|complet(ing|ed)|finished|registered|current(ly)?|must|required?|requires|minimum|hold)\b[^.\n]{0,90}\b${D}\b`,
+  String.raw`\b${D}( students?| candidates?| degree)? (only|required|is required|are required)\b`,
+  String.raw`\bfor (recent(ly)?[- ]\w+,?( or soon-to-graduate,?)? )?${D}( students?| candidates?| graduates?)?\b`,
+].join('|'), 'i');
+const GRAD = /\b(enrolled|pursuing|complet(ing|ed)|finished|hold)\b[^.\n]{0,60}\b(master'?s|m\.?s\.?|graduate degree|graduate program|advanced degree)\b/i;
+const WISH = /prefer|a plus|bonus|nice to have|ideal|desired|alongside/i, EQUAL = /equivalent|or similar|comparable|exceptional candidates/i;
 const LEAVE = /\bleave of absence\b|\btake a (gap )?(year|semester|term) off\b|\bdrop(ping)? out\b/i;
 const MO = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11, spring: 5, summer: 7, fall: 11, winter: 11 };
 
@@ -57,28 +65,66 @@ export function latestGrad(text) {
   return best;
 }
 
+const plain = (n) => (n >= 1000 ? Math.round(n).toLocaleString('en-US') : String(n % 1 ? Number(n.toFixed(2)) : n));
+const UNIT = { h: ['an hour', 15, 260], w: ['a week', 400, 12_000], m: ['a month', 1500, 40_000] };
+const PAY = /\$\s?(\d[\d,]*(?:\.\d+)?)\s*(k)?(?:\s*(?:usd)?\s*(?:-|–|—|to)\s*\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(k)?)?\s*(?:usd\s*)?(?:\/|per|an?|each)?\s*(hour|hr|week|wk|month|mo)(?:ly)?\b/gi;
+const LEN = /\b(\d{1,2})(?:\s?(?:-|–|—|to)\s?(\d{1,2}))?(?:\s|-)?(week|month)s?\b/gi;
+/** Pay and length, when the text states them. */
+export function facts(text) {
+  const out = {}, val = (s, k) => Number(s.replace(/,/g, '')) * (k ? 1000 : 1);
+  for (const m of text.matchAll(PAY)) {
+    const [per, min, max] = UNIT[m[5][0].toLowerCase()], lo = val(m[1], m[2] || m[4]), hi = m[3] ? val(m[3], m[4]) : lo;
+    if (lo < min || hi > max || hi < lo) continue;
+    out.pay = `$${plain(lo)}${hi > lo ? ` to $${plain(hi)}` : ''} ${per}`;
+    break;
+  }
+  for (const m of text.matchAll(LEN)) {
+    const lo = Number(m[1]), hi = Number(m[2] || m[1]), week = /w/i.test(m[3][0]);
+    if (lo < (week ? 6 : 2) || hi > (week ? 40 : 12)) continue;
+    if (!/program|fellowship|residency|resident|internship|intern\b|research|mentor|cohort|full[- ]time|commit/i.test(text.slice(Math.max(0, m.index - 70), m.index + m[0].length + 60))) continue;
+    if (/last|past|first|probation|notice|vacation|leave|raised/i.test(text.slice(Math.max(0, m.index - 30), m.index))) continue;
+    out.len = `${lo}${hi > lo ? ` to ${hi}` : ''} ${m[3].toLowerCase()}s`;
+    break;
+  }
+  if (/\b(part|half)[- ]time (or|and|\/)|\b(half|part)\/full[- ]time|either a part[- ]time|\bor part[- ]time|(20|twenty)\+? (or more )?hours (a|per) week/i.test(text)) out.part = 1;
+  return out;
+}
+
+/** Undergraduates are named, as students: "pursuing a bachelor's", "undergrads welcome". */
+const under2 = (wants) => wants.some((l) => /\bundergrad\w*|\bbachelor/i.test(l) && /welcome|open to|eligible|pursuing|enrolled|student|encourage/i.test(l) && !/completed|holds?\b|have a/i.test(l));
+
 /** What the text asks for. `grad` is when he finishes ("2028-06"). */
 export function judge(text, grad = '2028-06') {
   text = text.replace(/[‘’]/g, "'");
   if (text.length < 300) return { read: 0 };
-  const out = { read: 1 }, wants = text.split(/\n+|(?<=[.;])\s+/);
-  const phd = wants.find((l) => PHD.test(l) && !UNDER.test(l) && !WISH.test(l)), under = wants.some((l) => UNDER.test(l) && /degree|enrolled|pursuing|student|program|graduat|junior|senior|undergrad/i.test(l));
-  if (phd && !under) { out.no = 'PhD students only'; out.line = phd.trim().slice(0, 200); return out; }
-  const ms = wants.find((l) => GRAD.test(l) && !UNDER.test(l) && !WISH.test(l) && !/or (a )?(bachelor|undergrad)/i.test(l));
-  if (ms && !under) { out.no = 'Graduate students only'; out.line = ms.trim().slice(0, 200); return out; }
+  const out = { read: 1, ...facts(text) }, wants = text.split(/\n+|(?<=[.;])\s+/);
+  const no = (why, line = '') => ({ ...out, no: why, line: line.trim().slice(0, 200) });
+  const under = wants.some((l) => UNDER.test(l) && /degree|enrolled|pursuing|student|program|graduat|junior|senior|undergrad|welcome|open to/i.test(l));
+  const phd = wants.find((l) => PHD.test(l) && !UNDER.test(l) && !WISH.test(l));
+  const ms = wants.find((l) => GRAD.test(l) && !UNDER.test(l) && !WISH.test(l));
+  if (!under && phd && !EQUAL.test(phd)) return no('PhD students only', phd);
+  if (!under && ms && !EQUAL.test(ms)) return no('Graduate students only', ms);
+  // done with college by the time it starts: a residency for new graduates, not for someone going back to school
+  const done = !under2(wants) && wants.find((l) => /\b(complet(ed|ion of)|earned|received|obtained|hold|have)\b[^.\n]{0,60}\b(bachelor|undergraduate|b\.?s\.?|degree)[^.\n]{0,90}\b(by|before|prior to|at the time of)\b[^.\n]{0,50}\b(start|program|residency|join|employment|20\d\d)/i.test(l) && !WISH.test(l));
+  if (done) return no('Needs a finished degree', done);
+  const away = wants.find((l) => /\bcan(not|'t) be (currently )?enrolled\b|\bnot (currently )?enrolled in (a |an )?(college|university|degree)/i.test(l));
+  if (away) return no('Not for people in college', away);
   const last = latestGrad(text), his = Date.UTC(Number(grad.slice(0, 4)), Number(grad.slice(5)) - 1, 1);
-  if (last && last < his - 20 * DAY) { out.no = `For people who graduate by ${new Date(last).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`; return out; }
+  if (last && last < his - 20 * DAY) return no(`For people who graduate by ${new Date(last).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`);
   const leave = wants.find((l) => LEAVE.test(l) && /student|universit|school|enroll|studies|degree|graduat/i.test(l)); // not the staff benefit
   if (leave) { out.price = 'Students need a leave of absence'; out.line = leave.trim().slice(0, 240); }
+  else if (!under && (phd || ms)) { out.price = 'Asks for a graduate degree or equal research'; out.line = (phd || ms).trim().slice(0, 240); }
+  if (under2(wants)) out.under = 1;
   return out;
 }
 
+export const FIT_RULES = 3; // raise it when postings are read differently
 /**
  * Reads the postings near the top that were not read yet, one at a time per site. `cache` is kept by id: what a posting asks
  * for rarely changes, so it is read again after a month. A site that says "too fast" is left alone until the next run.
  */
 export async function readFits(list, cache, { grad, max = 24, now = Date.now(), text = describe, pause = 1500 } = {}) {
-  const old = (c) => !c || now - c.at > (c.read ? 30 : c.tries > 2 ? 10 : 0.25) * DAY;
+  const old = (c) => !c || c.v !== FIT_RULES || now - c.at > (c.read ? 30 : c.tries > 2 ? 10 : 0.25) * DAY;
   const todo = list.filter((o) => old(cache[o.jid || o.url])).slice(0, max), sites = new Map();
   for (const o of todo) { const h = new URL(o.url).host; sites.set(h, [...(sites.get(h) || []), o]); }
   let read = 0;
@@ -86,9 +132,13 @@ export async function readFits(list, cache, { grad, max = 24, now = Date.now(), 
     for (const [i, o] of site.entries()) {
       const k = o.jid || o.url, tries = (cache[k]?.tries || 0) + 1;
       if (i) await new Promise((r) => setTimeout(r, pause));
-      try { const f = judge(await text(o.url, o.board), grad); cache[k] = { at: now, ...(f.read ? {} : { tries }), ...f }; read += f.read; } catch (e) {
+      try {
+        const f = judge(await text(o.url), grad);
+        cache[k] = { v: FIT_RULES, at: now, ...(f.read ? {} : { tries }), ...f };
+        read += f.read;
+      } catch (e) {
         if (/HTTP 429|rate-limited/.test(e.message)) return;
-        cache[k] = { at: now, tries, read: 0, err: e.message.slice(0, 60) };
+        cache[k] = { v: FIT_RULES, at: now, tries, read: 0, err: e.message.slice(0, 60) };
       }
     }
   });

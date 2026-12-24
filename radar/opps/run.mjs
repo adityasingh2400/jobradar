@@ -176,7 +176,8 @@ function rank() {
 
 /** Before a posting from a job board makes the front page, its own text is read once: may an undergraduate apply at all? */
 async function readTop(max) {
-  const fits = load('fits.json', {}), r = await readFits(rank().filter((o) => o.jid && !o.watch).slice(0, 60), fits, { grad: `${cfg.grad}-06`, max });
+  const list = rank().filter((o) => o.jid && !o.watch), jobs = list.filter((o) => o.kind === 'internship').slice(0, 40), fits = load('fits.json', {});
+  const r = await readFits([...jobs.slice(0, 15), ...list.filter((o) => o.kind !== 'internship'), ...jobs.slice(15)], fits, { grad: `${cfg.grad}-06`, max });
   save('fits.json', fits);
   const no = Object.values(fits).filter((f) => f.no).length;
   if (r.todo) log(`read ${r.read} of ${r.todo} postings; ${no} known are not for undergraduates`);
@@ -188,7 +189,9 @@ const dayOf = (t) => new Date(t).toLocaleDateString('en-US', { month: 'long', da
 function why(o) {
   if (o.fit?.price) return o.fit.price;
   if (o.clash?.days > 21) return `Full time from ${dayOf(o.start)}, during the quarter`;
-  if (o.kind === 'internship' && !o.note) { const d = Math.floor((Date.now() - o.opened) / DAY); return d < 1 ? 'Posted today' : d === 1 ? 'Posted yesterday' : `Posted ${d} days ago`; }
+  const facts = R.says(o.fit);
+  if (o.kind === 'internship' && !o.note) { const d = Math.floor((Date.now() - o.opened) / DAY); return [d < 1 ? 'Posted today' : d === 1 ? 'Posted yesterday' : `Posted ${d} days ago`, o.fit?.pay].filter(Boolean).join(', '); }
+  if (o.jid && !o.watch && facts.length) return facts.slice(0, 2).join(', ');
   const note = (o.note || '').replace(/\b(due|closes) in \d+ days?\.?\s*/i, '');
   const by = o.host && !`${o.title} ${o.org}`.toLowerCase().includes(o.host.toLowerCase()) ? `With ${o.host}` : '';
   if (!['hackathon', 'competition'].includes(o.kind)) return note || by || (o.prize ? money(o.prize) : '');

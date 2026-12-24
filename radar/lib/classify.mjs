@@ -50,11 +50,17 @@ const NOT_PROGRAM_RE = new RegExp([
   String.raw`\b(founder|entrepreneur|executive|expert|artist|writer|designer)s?[- ]in[- ]residen`,
 ].join('|'), 'i');
 
+// At a hospital or a university a "Research Fellow" is a job after a doctorate.
+const NOT_PROGRAM_CO_RE = /\b(clinic|hospitals?|health ?(system|care)|medical|cancer|universit\w+|college|school)\b/i;
+const TECHNICAL_RE = /\b(engineer\w*|technical|red team\w*|comput\w*|robot\w*|software|developer|machine learning|ml|ai|modell?ing|data|quant\w*|cyber\w*|security|hardware|safety)\b/i;
+
 /** True for fellowships, residencies, research-scholar and student-researcher programs with something technical to them. */
-export function isProgramTitle(title = '') {
+export function isProgramTitle(title = '', company = '') {
   const t = String(title);
-  return PROGRAM_RE.test(t) && !NOT_PROGRAM_RE.test(t);
+  return PROGRAM_RE.test(t) && !NOT_PROGRAM_RE.test(t) && !NOT_PROGRAM_CO_RE.test(company);
 }
+/** Anything to do with building or research in the title: a "Campus Fellowship" or a "Housing Fellowship" has none. */
+export const isTechnical = (title = '') => TECHNICAL_RE.test(title) || /\bresearch\b/i.test(title);
 /** 'fellowship' | 'residency' | 'program', or '' when the title is not one. */
 export function programKind(title = '') {
   return !isProgramTitle(title) ? '' : /residen/i.test(title) ? 'residency' : /fellow/i.test(title) ? 'fellowship' : 'program';

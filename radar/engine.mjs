@@ -5,7 +5,7 @@
 // health.json carries per-instance poll health, ETags, aliases and runner heartbeats.
 
 import {
-  isInternTitle, isProgramTitle, seasonOf, seasonOk, categoriesOf, TECH_CATS, isClearlyNonTech, degreeTag, fuzzyKey, tierOf, regionsOf,
+  isInternTitle, isProgramTitle, isTechnical, seasonOf, seasonOk, categoriesOf, TECH_CATS, isClearlyNonTech, degreeTag, fuzzyKey, tierOf, regionsOf,
 } from './lib/classify.mjs';
 import { isWeakSid } from './sources/index.mjs';
 
@@ -209,7 +209,9 @@ export class Engine {
     const title = clean(it.title);
     const company = clean(it.company || inst.company);
     if (!title || !company) return null;
-    if (!it.intern && !isInternTitle(title) && !isProgramTitle(title)) return null;
+    const intern = it.intern || isInternTitle(title);
+    if (!intern && !isProgramTitle(title, company)) return null;
+    if (!intern && !isTechnical(title) && !tierOf(company)) return null; // a campus or housing fellowship
     const season = seasonOf(title, it.terms);
     if (!seasonOk(season, this.cfg.minStart)) return null;
     const cats = categoriesOf(title, it.catHint);

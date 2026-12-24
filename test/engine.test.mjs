@@ -137,6 +137,8 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
     { ...at, sid: 'gh:901', title: 'Fellows Program, ML Systems & Reinforcement Learning', url: 'https://x.co/?gh_jid=901' },
     { ...at, sid: 'gh:902', title: 'AI Residency', url: 'https://x.co/?gh_jid=902' },
     { ...at, sid: 'gh:903', title: 'Distinguished Engineer / Technical Fellow', url: 'https://x.co/?gh_jid=903' },
+    { ...at, sid: 'gh:904', title: 'Campus Fellowship', url: 'https://x.co/?gh_jid=904' },
+    { ...at, sid: 'gh:905', title: 'Research Fellow - Neurology', company: 'Mayo Clinic', url: 'https://x.co/?gh_jid=905' },
   ] }, now);
   assert.deepEqual([...e2.jobs.keys()].sort(), ['gh:901', 'gh:902']);
   assert.ok(e2.jobs.get('gh:902').k.includes('prog'));

@@ -92,7 +92,7 @@ export async function workshops(cfg, { cache, now = Date.now(), get = (u) => htt
   for (const id of Object.keys(cache)) if (!ids.includes(id)) delete cache[id];
   const topic = new RegExp(cfg.workshops.topics, 'i');
   return ids.map((id) => ({ id, ...cache[id] })).filter((w) => w.title && w.due > now && (isNear(w.where, cfg.near) || !w.where) && topic.test(w.title)).map((w) => {
-    const [, name, y] = w.id.match(conf);
+    const y = w.id.match(conf)[2], name = w.id.match(conf)[1].replace(/\..*$/, '');
     const full = w.title.replace(/^(the )?(first|second|third|fourth|fifth|sixth|\d+(st|nd|rd|th)) (international )?workshop (on|for) /i, '').replace(/^workshop (on|for) /i, '');
     return { title: `${full.length > 70 ? full.split(/:\s|\s[-–—]\s/)[0] : full} (${name.toUpperCase()} ${y} workshop)`, kind: 'workshop', org: `${name.toUpperCase()} ${y}`, url: cleanUrl(w.site) || `https://openreview.net/group?id=${w.id}`, start: w.start, end: null, city: w.where, country: '', mode: 'in person',
       deadline: w.due, opened: w.up, prize: 0, src: 'openreview', hosts: [], tier: 'A', note: 'Paper deadline', say: first(w.title) };

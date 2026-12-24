@@ -107,10 +107,14 @@ export function score(o, cfg, now = Date.now()) {
   if (!v && o.kind !== 'event' && !o.rolling && !(o.deadline && o.deadline < now + 30 * DAY) && !(o.opened > now - 14 * DAY)) s -= 14; // open for a while, nothing pressing
   // Being early pays most where many apply, so an unknown host gets less of it.
   const full = o.t === 'S' || o.t === 'A' || o.prize >= 25_000;
-  const news = o.kind === 'event' ? 0 : fresh(o.opened, now) || (o.found > now - DAY ? 8 : 0);
+  const news = o.kind === 'event' || o.kind === 'workshop' ? 0 : fresh(o.opened, now) || (o.found > now - DAY ? 8 : 0);
   if (o.status === 'opens soon') s -= 30; // nothing to do yet
+  if (o.fit?.under && o.kind !== 'internship') s += 10; // it says in so many words that he may
   return Math.round(s + news * (full ? 1 : 0.4) + soon(o.deadline, now) + unfit(o));
 }
+
+/** What a posting says of itself, in a few words: "12 weeks", "$7,500 a month", … */
+export const says = (f) => [f?.len, f?.pay, f?.part && 'part time possible', f?.under && 'undergraduates welcome'].filter(Boolean);
 
 /** What the posting itself asks for (fit.mjs) and what the school year allows: open, not open, or only at a price. */
 const unfit = (o) => (o.fit?.no ? -200 : 0) + (o.fit?.price ? -30 : 0) + (!o.clash ? 0 : o.clash.days > 21 ? -30 : -4);

@@ -148,6 +148,16 @@ for (const [text, want] of [
   ['Alongside fellow doctoral candidates and some of the world’s best researchers, interns learn.', ''], ['Currently pursuing a Bachelor’s, Master’s or PhD in Computer Science.', ''], ['PhD preferred but not required.', ''], ['Pursuing a BS/MS in Computer Science. PhD candidates welcome.', ''], ['Currently enrolled in an undergraduate or graduate program', ''],
   ['Graduating between December 2026 and June 2027.', 'no'], ['Must be graduating in 2027', 'no'], ['Expected graduation date of December 2027 or later.', ''], ['Graduating between December 2027 and June 2028', ''], ['Expected graduation in Spring 2028', ''],
   ['Current students need an approved leave of absence of one year.', 'price'], ['We provide equal opportunity and leave of absence benefits to staff.', '']]) { const r = judge(text + '\n' + pad2, '2028-06'); assert.equal(r.no ? 'no' : r.price ? 'price' : '', want, text); }
+// what a posting says of itself
+const said = (t) => { const { read, line, ...f } = judge(t + '\n' + pad2, '2028-06'); return f; };
+assert.deepEqual(said('Strong undergrads, grad students, and self-taught builders are all welcome. On-site, half/full-time for the term. Salary: $4,000 month'), { pay: '$4,000 a month', part: 1, under: 1 });
+assert.deepEqual(said('Over the course of 12 weeks, you will be paired with a mentor on your research. Commit at least 20 hours a week. Base Salary $7500/month'), { pay: '$7,500 a month', len: '12 weeks', part: 1 });
+assert.deepEqual(said('Currently pursuing a Bachelor\'s degree. The hourly rate range is $45- $65 per hour. Go live in as little as 4 weeks'), { pay: '$45 to $65 an hour', under: 1 });
+assert.equal(said('This fellowship is for PhD students and postdocs who want to turn questions into evaluations.').no, 'PhD students only');
+assert.equal(said('A recently completed PhD in Computer Science, or a defense expected soon.').no, 'PhD students only');
+assert.equal(said('Candidates cannot be enrolled in an accredited U.S. university').no, 'Not for people in college');
+assert.match(said('Currently pursuing or recently completed a graduate degree (MS or PhD, or equivalent research experience)').price, /or equal research/);
+assert.equal(said('We raised $30M at a $300M valuation. $5 a month plan.').pay, undefined);
 assert.equal(judge('short').read, 0); assert.equal(latestGrad('graduating December 2027 or later'), 0);
 const fits = {}, seenUrls = [], list = ['a', 'b', 'c'].map((x) => ({ jid: x, url: 'https://one.com/' + x }));
 await readFits(list, fits, { grad: '2028-06', now, pause: 0, text: async (u) => { seenUrls.push(u); if (u.endsWith('b')) throw new Error('HTTP 429 slow down'); return 'Must be a current PhD student.' + pad2; } });
