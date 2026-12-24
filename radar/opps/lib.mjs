@@ -97,7 +97,12 @@ export function hostTier(strings, hosts) {
   return null;
 }
 
-export const isNear = (city, near) => !!city && near.some((n) => city.toLowerCase().includes(n.toLowerCase()));
+const nearRe = new WeakMap();
+/** One of the towns around home, as a whole word: "SF" is one, "Transfer" is not. */
+export const isNear = (city, near) => {
+  if (!nearRe.has(near)) nearRe.set(near, new RegExp(`\\b(${near.join('|')})\\b`, 'i'));
+  return !!city && nearRe.get(near).test(city);
+};
 export const isHack = (s = '') => /hack(?!er ?(news|house|space))|buildathon|datathon|build ?day|game ?jam|vibecod/i.test(s);
 export const isProgram = (s = '') => /fellow|residen(cy|t program)|accelerator|incubator|cohort|scholars?\b|grants?\b|startup school/i.test(s);
 

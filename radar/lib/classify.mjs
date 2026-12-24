@@ -52,7 +52,7 @@ const NOT_PROGRAM_RE = new RegExp([
 
 // At a hospital or a university a "Research Fellow" is a job after a doctorate.
 const NOT_PROGRAM_CO_RE = /\b(clinic|hospitals?|health ?(system|care)|medical|cancer|universit\w+|college|school)\b/i;
-const TECHNICAL_RE = /\b(engineer\w*|technical|red team\w*|comput\w*|robot\w*|software|developer|machine learning|ml|ai|modell?ing|data|quant\w*|cyber\w*|security|hardware|safety)\b/i;
+const TECHNICAL_RE = /\b(engineer\w*|technical|red team\w*|comput\w*|robot\w*|software|developer|machine learning|ml|ai|aiml|modell?ing|data|quant\w*|cyber\w*|security|hardware|safety)\b/i;
 
 /** True for fellowships, residencies, research-scholar and student-researcher programs with something technical to them. */
 export function isProgramTitle(title = '', company = '') {

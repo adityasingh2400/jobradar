@@ -1,0 +1,42 @@
+name: opps
+# The opportunity radar on GitHub, for when the Mac sleeps: the radar loop starts it when nothing was published for a
+# while. Public sources only. What was already applied to comes as a secret (hashes), so it stays out of the list.
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run even if the Mac is at work
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: opps
+  cancel-in-progress: false
+
+jobs:
+  opps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/opps-state/*.json
+          key: opps-state-${{ github.run_id }}
+          restore-keys: opps-state-
+      - name: Collect, rank, publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPPS_HANDLED: ${{ secrets.OPPS_HANDLED }}
+          OPPS_STATE: ${{ runner.temp }}/opps-state
+        run: |
+          node radar/opps/run.mjs cloud ${{ inputs.force && '--force' || '' }}
+          rm -f "$OPPS_STATE/jobs.json"

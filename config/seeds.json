@@ -258,10 +258,6 @@
    "Glean"
   ],
   [
-   "fireworksai",
-   "Fireworks AI"
-  ],
-  [
    "wandb",
    "Weights & Biases"
   ],
@@ -308,14 +304,6 @@
   [
    "mercury",
    "Mercury"
-  ],
-  [
-   "hebbia",
-   "Hebbia"
-  ],
-  [
-   "retool",
-   "Retool"
   ],
   [
    "quora",
@@ -380,6 +368,10 @@
   [
    "isomorphiclabs",
    "Isomorphic Labs"
+  ],
+  [
+   "warp",
+   "Warp"
   ]
  ],
  "lever": [
@@ -534,16 +526,8 @@
    "Mercury"
   ],
   [
-   "retool",
-   "Retool"
-  ],
-  [
    "benchling",
    "Benchling"
-  ],
-  [
-   "hebbia",
-   "Hebbia"
   ],
   [
    "physicalintelligence",
@@ -774,10 +758,6 @@
    "Factory"
   ],
   [
-   "warp",
-   "Warp"
-  ],
-  [
    "roboflow",
    "Roboflow"
   ],
@@ -804,6 +784,18 @@
   [
    "halluminate",
    "Halluminate"
+  ],
+  [
+   "hebbia-ai",
+   "Hebbia"
+  ],
+  [
+   "fireworks",
+   "Fireworks AI"
+  ],
+  [
+   "warp",
+   "Warp (payroll)"
   ]
  ]
 }

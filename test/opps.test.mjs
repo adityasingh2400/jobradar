@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normName, cleanUrl, prizeOf, highSchoolOnly, deadlineOf, startOf, hostTier, pageState, announces, postId, linkKey, DAY } from '../radar/opps/lib.mjs';
-import { merge, score, pick, internships, alive, fromWatch, unsure, expected, boardPrograms, watchFor, clash } from '../radar/opps/rank.mjs';
+import { merge, score, pick, internships, alive, fromWatch, unsure, expected, boardPrograms, watchFor, clash, mark, nameMarks, namesIn } from '../radar/opps/rank.mjs';
 import { fromAiSafety, fromApart, fromHiring, workshops } from '../radar/opps/sources.mjs';
 import { judge, latestGrad, readFits } from '../radar/opps/fit.mjs';
 import { check } from '../radar/opps/scout.mjs';
@@ -148,6 +148,13 @@ for (const [text, want] of [
   ['Alongside fellow doctoral candidates and some of the world’s best researchers, interns learn.', ''], ['Currently pursuing a Bachelor’s, Master’s or PhD in Computer Science.', ''], ['PhD preferred but not required.', ''], ['Pursuing a BS/MS in Computer Science. PhD candidates welcome.', ''], ['Currently enrolled in an undergraduate or graduate program', ''],
   ['Graduating between December 2026 and June 2027.', 'no'], ['Must be graduating in 2027', 'no'], ['Expected graduation date of December 2027 or later.', ''], ['Graduating between December 2027 and June 2028', ''], ['Expected graduation in Spring 2028', ''],
   ['Current students need an approved leave of absence of one year.', 'price'], ['We provide equal opportunity and leave of absence benefits to staff.', '']]) { const r = judge(text + '\n' + pad2, '2028-06'); assert.equal(r.no ? 'no' : r.price ? 'price' : '', want, text); }
+// what he already dealt with is recognised by fingerprint alone
+{
+  const kept = new Set(['sb hacks', 'grok campus leads', 'pennapps'].flatMap(nameMarks)), is = (t) => namesIn(t).some((s) => kept.has(mark(s)));
+  assert.ok(is('SB Hacks XIII') && is('PennApps XXVII') && is('SpaceXSI Grok Campus Leads, spring 2027'));
+  assert.ok(!is('LA Hacks 2027') && !is('TreeHacks 2027') && !is('Campus Leads'));
+  assert.ok([...kept].every((k) => /^[0-9a-f]{12}$/.test(k)), 'no name in plain text');
+}
 // what a posting says of itself
 const said = (t) => { const { read, line, ...f } = judge(t + '\n' + pad2, '2028-06'); return f; };
 assert.deepEqual(said('Strong undergrads, grad students, and self-taught builders are all welcome. On-site, half/full-time for the term. Salary: $4,000 month'), { pay: '$4,000 a month', part: 1, under: 1 });

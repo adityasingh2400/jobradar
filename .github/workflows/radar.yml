@@ -41,6 +41,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node radar/run.mjs once --runner actions ${{ inputs.force && '--force' || '' }}
+      - name: Start the opportunity radar if the Mac is away
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -r at by < <(curl -fsS --max-time 20 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/opps/opps.json" | jq -r '"\(.at) \(.by // "mac")"')
+          age=$(( ( $(date +%s) - $(date -d "$at" +%s) ) / 60 ))
+          limit=$([ "$by" = "cloud" ] && echo 40 || echo 80)
+          echo "last list: $by, $age minutes ago"
+          tried=$(( ( $(date +%s) - $(date -d "$(gh run list --workflow opps.yml --limit 1 --json createdAt -q '.[0].createdAt // "2026-01-01T00:00:00Z"')" +%s) ) / 60 ))
+          if [ "$age" -gt "$limit" ] && [ "$tried" -gt 30 ]; then gh workflow run opps.yml --ref main; fi
       - name: Schedule the next run
         if: always() && vars.RADAR_LOOP != 'off'
         env:

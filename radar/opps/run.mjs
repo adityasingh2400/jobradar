@@ -2,6 +2,7 @@
 // Opportunity radar: hackathons, fellowships, residencies and programs, next to the job radar's internships.
 //   node radar/opps/run.mjs auto        what the LaunchAgent runs every 10 minutes: whatever is due, then publish if it changed
 //   node radar/opps/run.mjs collect     collectors only, then publish
+//   node radar/opps/run.mjs cloud       the same on GitHub while this Mac sleeps (.github/workflows/opps.yml): no mail, no X, no Claude
 //   node radar/opps/run.mjs x [--force] read the X searches now        x-login   sign in to X once, by hand
 //   node radar/opps/run.mjs scout       run the Claude scout now            quick     check the waiting leads now
 //   node radar/opps/run.mjs done "TreeHacks"   applied or not wanted: leave it out from now on (kept on this Mac)
@@ -26,7 +27,7 @@ import { DAY, announces, cleanUrl, linkKey, normName, postId } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'config/opps.json'), 'utf8'));
-const HOME = process.env.HOME, DIR = process.env.OPPS_STATE || join(HOME, '.jobradar', 'opps-state');
+const CLOUD = process.env.GITHUB_ACTIONS === 'true', HOME = process.env.HOME, DIR = process.env.OPPS_STATE || join(HOME, '.jobradar', 'opps-state');
 const [cmd = 'show'] = process.argv.slice(2), has = (f) => process.argv.includes(`--${f}`);
 mkdirSync(DIR, { recursive: true });
 const load = (n, d) => { try { return JSON.parse(readFileSync(join(DIR, n), 'utf8')); } catch { return d; } };
@@ -44,8 +45,17 @@ const due = (name, hours) => { if (Date.now() - (times[name] || 0) < hours * HOU
  *   the tracker      his pipeline in the web app (a private repository)
  *   applied.json     what the application logs say, written here by the tool that files the applications
  *   done.json        what he waved off with `done`
+ * Kept as fingerprints, which are enough to leave a thing out and say nothing to a reader. The cloud run gets the same
+ * list as an encrypted repository secret.
  */
 function handled() {
+  const marks = new Set(CLOUD ? JSON.parse(process.env.OPPS_HANDLED || '[]') : ownHandled()), has = (s) => !!s && marks.has(R.mark(s));
+  return {
+    job: (j) => [j.id, linkKey(j.u), `${j.c}|${j.t}`.toLowerCase()].some(has),
+    opp: (o) => [oppId(o), linkKey(o.url)].some(has) || [o.title, o.watch?.n].filter(Boolean).some((t) => R.namesIn(t).some(has)),
+  };
+}
+function ownHandled() {
   if (due('tracker', 0.5)) try {
     const t = JSON.parse(run('gh', ['api', '-H', 'Accept: application/vnd.github.raw', 'repos/adityasingh2400/jobradar-tracker/contents/tracker.json']));
     const ids = new Set(Object.keys(t.dismissed || {})), titles = new Set();
@@ -53,12 +63,14 @@ function handled() {
     save('handled.json', { ids: [...ids], titles: [...titles] });
   } catch (e) { log('tracker not read, using the last copy:', e.message.slice(0, 80)); }
   const h = load('handled.json', { ids: [], titles: [] }), a = load('applied.json', { ids: [], names: [] });
-  const ids = new Set([...h.ids, ...a.ids]), titles = new Set(h.titles), done = load('done.json', []);
-  const names = [...done, ...(a.names || [])].filter((n) => n.length > 3), squash = (s) => normName(s).replace(/ /g, '');
-  return {
-    job: (j) => ids.has(j.id) || ids.has(linkKey(j.u)) || titles.has(`${j.c}|${j.t}`.toLowerCase()),
-    opp: (o) => ids.has(oppId(o)) || ids.has(linkKey(o.url)) || [o.title, o.watch?.n].filter(Boolean).some((t) => names.some((n) => ` ${normName(t)} `.includes(` ${n} `) || (n.length > 8 && squash(t).startsWith(squash(n))))),
-  };
+  const names = [...load('done.json', []), ...(a.names || [])].filter((n) => n.length > 3);
+  return [...new Set([...[...h.ids, ...a.ids, ...h.titles].filter(Boolean).map(R.mark), ...names.flatMap(R.nameMarks)])].sort();
+}
+/** Tells the cloud run what to leave out, when that changed. */
+function shareHandled() {
+  const body = JSON.stringify(ownHandled()), old = load('shared.json', {}), now = R.mark(body);
+  if (old.mark === now || Date.now() - (old.at || 0) < HOUR / 2) return;
+  try { execFileSync('gh', ['secret', 'set', 'OPPS_HANDLED', '--repo', cfg.repo], { input: body, timeout: 30_000, stdio: ['pipe', 'ignore', 'pipe'] }); save('shared.json', { mark: now, at: Date.now() }); } catch (e) { log('the cloud run was not told what is handled:', String(e.stderr || e.message).slice(0, 80)); }
 }
 
 /**
@@ -82,9 +94,9 @@ const radarJobs = () => (jobsAt && existsSync(jobsAt) ? JSON.parse(readFileSync(
 /** all = every source in full. Otherwise only what is due: the big names and the flagship pages often, the long lists every 3 hours. */
 async function collect(all = true) {
   const status = {}, cache = load('luma.json', {}), seen = load('luma-calendars.json', {}), jobs = [];
-  if (all || due('mail', 1)) try { const m = JSON.parse(run('/usr/bin/python3', [join(ROOT, 'radar/opps/mail_links.py'), '4'])); status.mail = m.length; save('mail-links.json', m); } catch (e) { status.mail = 'failed: ' + e.message.slice(0, 80); }
+  if (!CLOUD && (all || due('mail', 1))) try { const m = JSON.parse(run('/usr/bin/python3', [join(ROOT, 'radar/opps/mail_links.py'), '4'])); status.mail = m.length; save('mail-links.json', m); } catch (e) { status.mail = 'failed: ' + e.message.slice(0, 80); }
   // Programs the CS department forwards to its undergraduates: each one is looked at once, by the next quick check.
-  if (all || due('campus', 3)) try {
+  if (!CLOUD && (all || due('campus', 3))) try {
     const list = JSON.parse(run('/usr/bin/python3', [join(ROOT, 'radar/opps/mail_links.py'), '21', '--campus'])), seen = new Set(load('campus.json', []));
     const fresh = list.filter((m) => !seen.has(m.id));
     addLeads(fresh.map((m) => ({ name: m.name, url: cleanUrl(m.url) || '', text: `Forwarded by the university's computer science department on ${new Date(m.at).toISOString().slice(0, 10)}`, why: 'campus list' })));
@@ -235,13 +247,35 @@ function publish(all, status) {
   const soon = all.filter((o) => o.deadline && o.deadline - now < 14 * DAY && o.score >= 55).sort((a, b) => a.deadline - b.deadline).slice(0, 8).map(slim);
   const fresh = all.filter((o) => o.opened > now - 3 * DAY && o.score >= 60).sort((a, b) => b.opened - a.opened).slice(0, 20).map(slim);
   const key = createHash('sha1').update(JSON.stringify([top, soon, fresh].map((l) => l.map(({ score, why, ...o }) => o)))).digest('hex');
-  if (!has('dry') && key === old.key && now - old.at < 3 * HOUR) return; // nothing new to say
-  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), status, blind, next: next(new Set(all.map((o) => o.watch?.n).filter(Boolean))), items: all.slice(0, 300).map((o) => ({ ...slim(o), say: o.say || undefined, srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
+  if (!has('dry') && key === old.key && now - old.at < HOUR) return; // nothing new to say (the hourly word tells the cloud that this Mac is awake)
+  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), by: CLOUD ? 'cloud' : 'mac', status, blind, next: next(new Set(all.map((o) => o.watch?.n).filter(Boolean))), items: all.slice(0, 300).map((o) => ({ ...slim(o), say: o.say || undefined, mode: o.mode || undefined, note: o.note || undefined, srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
   if (has('dry')) { for (const [n, v] of Object.entries(files)) writeFileSync(join(DIR, `dry-${n}`), v); log('dry run, not published'); return; }
-  const store = new DataStore({ dir: join(HOME, '.jobradar', 'opps-data'), remote: `https://github.com/${cfg.repo}.git`, branch: cfg.branch, log });
+  const token = process.env.GITHUB_TOKEN, store = new DataStore({ dir: CLOUD ? join(DIR, '../opps-data') : join(HOME, '.jobradar', 'opps-data'), remote: `https://${CLOUD && token ? `x-access-token:${token}@` : ''}github.com/${cfg.repo}.git`, branch: cfg.branch, log });
   store.ensure();
   for (let i = 0; i < 3; i++) { store.pull(); const r = store.publish(files, `opps ${new Date(now).toISOString().slice(0, 16)}`); if (!r.conflict) { save('top.json', { at: now, key, top, soon, fresh }); log('published', r.sha?.slice(0, 7), `${top.length} top, ${all.length} in all`); return; } }
   log('publish lost the race three times');
+}
+
+/** The list as it was last published, by whichever machine. */
+async function published() {
+  try { const r = await fetch(`https://raw.githubusercontent.com/${cfg.repo}/${cfg.branch}/opps.json?${Math.floor(Date.now() / 60_000)}`, { signal: AbortSignal.timeout(20_000) }); return r.ok ? await r.json() : null; } catch { return null; }
+}
+/** In the cloud: go on from the published list. What the scout and the pages gave before stays known, with its dates. */
+function goOn(last) {
+  const first = load('first.json', {}), listed = (last?.items || []).filter((o) => o.url && o.kind !== 'internship');
+  for (const o of listed) first[o.url] = Math.min(first[o.url] ?? Infinity, o.first || Date.now());
+  first.since ??= Date.now(); save('first.json', first);
+  save('found.json', listed.filter((o) => o.srcs?.includes('scout') || o.srcs?.join() === 'watch').map((o) => ({ title: o.title, kind: o.kind, org: o.org, url: o.url, start: o.start || null, city: o.city === 'Online' ? '' : o.city, mode: o.mode || '', deadline: o.deadline || null, opened: o.opened || null, rolling: o.rolling, prize: o.prize || 0, note: o.note || '', say: o.say || '', tier: o.tier || 'B', src: 'scout', hosts: [o.org], found: o.first, evidence: o.evidence, seenAt: o.seenAt })));
+}
+/** Back on the Mac: when did things open that the cloud saw first? */
+function catchUp(last) {
+  if (last?.by !== 'cloud') return;
+  save('top.json', { ...load('top.json', {}), key: '' }); // the Mac knows more (mail, campus, X, the scout), so its list goes out now
+  const first = load('first.json', {}), drops = load('drops.json', []), known = new Set([...drops.map((d) => linkKey(d.url)), ...load('found.json', []).map((d) => linkKey(d.url))]);
+  for (const o of last.items || []) if (o.first) first[o.url] = Math.min(first[o.url] ?? Infinity, o.first);
+  const more = (last.items || []).filter((o) => o.opened > Date.now() - 21 * DAY && o.srcs?.join() === 'watch' && !known.has(linkKey(o.url)));
+  save('first.json', first);
+  if (more.length) { save('drops.json', [...more.map((o) => ({ title: o.title, kind: o.kind, org: o.org, url: o.url, city: o.city, mode: o.mode || '', opened: o.opened, deadline: o.deadline || null, start: o.start || null, note: o.note || 'Applications just opened', src: 'watch', prize: 0, hosts: [], tier: o.tier })), ...drops]); log('opened while this Mac slept:', more.map((o) => o.title).join(', ')); }
 }
 
 async function doX(force) {
@@ -335,7 +369,16 @@ else if (cmd === 'x') await doX(has('force'));
 else if (cmd === 'scout') { await doScout(); publish(rank(), status); }
 else if (cmd === 'quick') { await doQuick(true); publish(rank(), status); }
 else if (cmd === 'collect') { Object.assign(status, await collect()); await readTop(60); publish(rank(), status); }
-else if (cmd === 'auto') {
+else if (cmd === 'cloud') {
+  const last = await published(), age = (Date.now() - Date.parse(last?.at || 0)) / 60_000;
+  if (!has('force') && age < (last?.by === 'cloud' ? 35 : 75)) { log(`${last.by === 'cloud' ? 'the last cloud run is' : 'the Mac is at work, last word'} ${Math.round(age)} minutes old`); process.exit(0); }
+  goOn(last);
+  Object.assign(status, await collect(false));
+  await readTop(60);
+  publish(rank(), status);
+} else if (cmd === 'auto') {
+  if (due('catchup', 0.5)) catchUp(await published());
+  shareHandled();
   status.x = await doX(false);
   Object.assign(status, await collect(false));
   await readTop(12);

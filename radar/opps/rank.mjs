@@ -3,6 +3,7 @@
 // apply right now, and how soon that ends. The day of the event counts for nothing. What leads somewhere and is still
 // open stays near the top until it is handled: it does not sink because it has been open for a month.
 
+import { createHash } from 'node:crypto';
 import { normName, cleanUrl, linkKey, hostTier, isNear, DAY } from './lib.mjs';
 import { normCompany, programKind } from '../lib/classify.mjs';
 
@@ -111,6 +112,17 @@ export function score(o, cfg, now = Date.now()) {
   if (o.status === 'opens soon') s -= 30; // nothing to do yet
   if (o.fit?.under && o.kind !== 'internship') s += 10; // it says in so many words that he may
   return Math.round(s + news * (full ? 1 : 0.4) + soon(o.deadline, now) + unfit(o));
+}
+
+/** A fingerprint: enough to recognise a thing, not to read it. */
+export const mark = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
+/** A kept name matches a title that has it as whole words ("=mats") or begins with it written together ("^treehacks20"). */
+export const nameMarks = (n) => [mark('=' + n), ...(n.length > 8 ? [mark('^' + n.replace(/ /g, ''))] : [])];
+export function namesIn(title) {
+  const w = normName(title).split(' ').filter(Boolean), all = w.join(''), out = [];
+  for (let i = 0; i < w.length; i++) for (let j = i + 1; j <= w.length; j++) out.push('=' + w.slice(i, j).join(' '));
+  for (let n = 7; n <= all.length; n++) out.push('^' + all.slice(0, n));
+  return out;
 }
 
 /** What a posting says of itself, in a few words: "12 weeks", "$7,500 a month", … */
