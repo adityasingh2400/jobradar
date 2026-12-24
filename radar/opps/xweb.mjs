@@ -30,29 +30,35 @@ async function quit(v) {
     ws.onclose = ws.onerror = () => { clearTimeout(t); done(); };
   });
   for (let i = 0; i < 40 && (await version()); i++) await sleep(250);
-  if (await version()) throw new Error('the X browser has no window and did not quit');
+  if (await version()) throw new Error('the X browser did not quit');
 }
+
+/** Pages worth keeping the browser open for: not blank, and not opened by this run. Exported for the tests. */
+export const others = (pages, mine = new Set()) => pages.filter((t) => t.type === 'page' && !mine.has(t.id) && !/^(about:blank|chrome:\/\/(newtab|new-tab-page)\b.*)?$/.test(t.url || ''));
 
 class Browser {
   static async open({ show = false, url = 'about:blank' } = {}) {
-    let v = await version();
+    let v = await version(), started = false;
     // Chrome stays alive after its last window is closed, and then refuses every request ("Browser context management is
     // not supported"). A lone new-tab page does the same. Quit it and start again in the background.
     if (v && !(await usable())) { await quit(v); v = null; }
     if (!v) {
       mkdirSync(PROFILE, { recursive: true });
       const args = [`--user-data-dir=${PROFILE}`, `--remote-debugging-port=${PORT}`, '--no-first-run', '--no-default-browser-check',
-        '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', url];
-      // -g keeps it in the background and -j hidden, so it never takes the keyboard away
+        '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', show ? url : '--no-startup-window'];
+      // -g and -j are not enough: a startup window still jumps to the front for a few seconds. Without one it never does.
+      started = true;
       spawn('/usr/bin/open', [...(show ? [] : ['-g', '-j']), '-n', '-a', 'Google Chrome', '--args', ...args], { stdio: 'ignore', detached: true }).unref();
       for (let i = 0; i < 40 && !v; i++) { await sleep(500); v = await version(); }
       if (!v) throw new Error('the X browser did not start');
     }
     const b = new Browser();
     b.ws = new WebSocket(v.webSocketDebuggerUrl);
-    b.n = 0; b.wait = new Map();
+    b.n = 0; b.wait = new Map(); b.mine = new Set();
     await new Promise((ok, no) => { b.ws.onopen = ok; b.ws.onerror = () => no(new Error('could not reach the X browser')); });
     b.ws.onmessage = (m) => { const d = JSON.parse(m.data), w = b.wait.get(d.id); if (w) { b.wait.delete(d.id); d.error ? w.no(new Error(d.error.message)) : w.ok(d.result); } };
+    // a minimized window for the tabs to live in, off his screen
+    if (started && !show) b.mine.add((await b.send('Target.createTarget', { url: 'about:blank', newWindow: true, background: true, windowState: 'minimized' })).targetId);
     return b;
   }
 
@@ -67,6 +73,7 @@ class Browser {
 
   async tab(url) {
     const { targetId } = await this.send('Target.createTarget', { url, background: true });
+    this.mine.add(targetId);
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
     return {
       eval: async (expression) => (await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)).result?.value,
@@ -81,6 +88,15 @@ class Browser {
   }
 
   close() { this.ws.close(); }
+
+  /** Done reading: quit, so no blank window is left on his screen. Stays only if he has a page of his own open in it. */
+  async finish() {
+    this.close();
+    const v = await version();
+    if (!v) return;
+    const pages = await (await fetch(`http://127.0.0.1:${PORT}/json/list`, { signal: AbortSignal.timeout(3000) })).json();
+    if (!others(pages, this.mine).length) await quit(v);
+  }
 }
 
 const READ = `(() => [...document.querySelectorAll('article[data-testid="tweet"]')].map((a) => {
@@ -133,7 +149,7 @@ export async function readX(cfg, state, { log = () => {}, force = false } = {}) 
       }
     };
     await Promise.all(Array.from({ length: cfg.x.tabs }, worker));
-  } finally { b.close(); }
+  } finally { await b.finish().catch((e) => log('x: the browser stayed open:', e.message)); }
   if (stop) { state.pausedUntil = now + DAY; state.why = stop.replace(/\s+/g, ' '); return { posts: [], note: `X stopped us, pausing a day: ${state.why}` }; }
   state.ran = now; state.seen ??= {};
   const fresh = [...posts.values()].filter((p) => !state.seen[p.url]);
@@ -146,7 +162,7 @@ export async function readX(cfg, state, { log = () => {}, force = false } = {}) 
 export async function login() {
   const running = await version();
   const b = await Browser.open({ show: true, url: 'https://x.com/login' });
-  if (running) await b.send('Target.createTarget', { url: 'https://x.com/login' });
+  if (running) await b.send('Target.createTarget', { url: 'https://x.com/login', newWindow: true });
   try { execFileSync('osascript', ['-e', `tell application "System Events" to set frontmost of (first process whose unix id is ${execFileSync('pgrep', ['-f', `user-data-dir=${PROFILE} --remote`], { encoding: 'utf8' }).trim().split('\n')[0]}) to true`]); } catch { /* it is open, just not in front */ }
   console.log('A Chrome window is open at x.com. Sign in there once; this waits up to 10 minutes.');
   for (let i = 0; i < 200; i++) { if (await b.signedIn()) { writeFileSync(MARK, ''); console.log('Signed in.'); b.close(); return true; } await sleep(3000); }

@@ -5,6 +5,7 @@ import { normName, cleanUrl, prizeOf, highSchoolOnly, deadlineOf, hostTier, page
 import { merge, score, pick, internships, alive } from '../radar/opps/rank.mjs';
 import { check } from '../radar/opps/scout.mjs';
 import { watchPages } from '../radar/opps/collect.mjs';
+import { others } from '../radar/opps/xweb.mjs';
 const cfg = JSON.parse(readFileSync(new URL('../config/opps.json', import.meta.url)));
 const now = Date.parse('2026-12-20T12:00:00Z'), on = (d) => Date.parse(d + 'T17:00:00Z');
 
@@ -78,4 +79,10 @@ assert.equal((await see(['Apply now! Deadline January 20.' + pad], 2 * DAY)).ope
 assert.equal((await see(['Apply now! Deadline January 20.' + pad], 3 * DAY)).opened.length, 0);
 const broken = {}; const fail = (t) => watchPages(wcfg, broken, { now: now + t, read: async () => { throw new Error('HTTP 429'); } });
 await fail(0); assert.equal((await fail(3_600_000)).read, 0); assert.equal((await fail(3 * 3_600_000)).read, 1); // backs off
+
+// the X browser quits after reading, unless he has a page of his own open in it
+const page = (url, id = 'a') => ({ type: 'page', url, id });
+assert.equal(others([page('about:blank'), page('chrome://newtab/'), { type: 'browser_ui', url: 'chrome://omnibox-popup.top-chrome/', id: 'b' }]).length, 0);
+assert.equal(others([page('https://x.com/search?q=a', 'ours')], new Set(['ours'])).length, 0);
+assert.equal(others([page('about:blank'), page('https://x.com/login', 'his')], new Set(['ours'])).length, 1);
 console.log('opps: all checks passed');
