@@ -1,6 +1,8 @@
 // Internship Radar — web app. Reads the radar's data branch straight from GitHub and keeps
 // your application tracker in this browser, optionally synced to a private GitHub repo.
 
+import { opportunities } from './opps.js';
+
 const CFG = {
   owner: 'adityasingh2400',
   repo: 'jobradar',
@@ -69,7 +71,7 @@ const CLOSED_STATUSES = new Set(['Rejected', 'Ghosted', 'Withdrawn']);
 const ALIVE = new Set(['Applied', 'OA / Take-Home', 'Recruiter Screen', 'Technical Interview', 'Final / Onsite', 'Offer']);
 const HEARD = new Set(['OA / Take-Home', 'Recruiter Screen', 'Technical Interview', 'Final / Onsite', 'Offer', 'Accepted', 'Rejected']);
 const INTERVIEWED = new Set(['Recruiter Screen', 'Technical Interview', 'Final / Onsite', 'Offer', 'Accepted']);
-const TYPES = ['Internship', 'Co-op', 'New Grad', 'Part-time', 'Contract', 'Full-time'];
+const TYPES = ['Internship', 'Co-op', 'New Grad', 'Part-time', 'Contract', 'Full-time', 'Program', 'Hackathon', 'Workshop', 'Contest', 'Grant', 'Event'];
 const MODES = ['Onsite', 'Hybrid', 'Remote'];
 const SOURCES = ['Company Site', 'Referral', 'Recruiter Reached Out', 'LinkedIn', 'Handshake', 'Job Board', 'Career Fair', 'Cold Email', 'Other'];
 const PRIORITIES = ['Dream', 'High', 'Medium', 'Low'];
@@ -300,6 +302,7 @@ function setTab(tab) {
 function renderView() {
   renderCounts();
   if (S.tab === 'radar') { renderFilters(); renderList(); }
+  else if (S.tab === 'opps') opps.render();
   else if (S.tab === 'pipeline') renderBoard();
   else if (S.tab === 'dash') renderDash();
   else if (S.tab === 'settings') renderSettings();
@@ -310,6 +313,8 @@ function renderCounts() {
   $('#count-radar').textContent = newN ? `${newN} new` : '';
   const active = Object.values(S.tracker.items).filter((i) => !i.del && !CLOSED_STATUSES.has(i.status)).length;
   $('#count-pipeline').textContent = active || '';
+  const fresh = opps.news();
+  $('#count-opps').innerHTML = fresh ? `${fresh}<span class="wide-only"> new</span>` : '';
   document.title = newN ? `(${newN}) Internship Radar` : 'Internship Radar';
 }
 
@@ -454,7 +459,7 @@ function renderList() {
 function itemFromJob(j, status) {
   const now = Date.now();
   return {
-    id: j.id, jobId: j.id, company: j.c, title: j.t, type: /co-?op/i.test(j.t) ? 'Co-op' : 'Internship',
+    id: j.id, jobId: j.id, company: j.c, title: j.t, type: j.type || (/co-?op/i.test(j.t) ? 'Co-op' : 'Internship'),
     location: (j.l || []).slice(0, 3).join('; '), mode: (j.l || []).some((l) => /remote/i.test(l)) ? 'Remote' : '',
     source: 'Company Site', referral: '', applied: '', status, updated: today(), next: '', nextDate: '',
     priority: j.tr === 'S' ? 'High' : '', comp: payFor(j)?.text || '', link: j.u, resume: '', notes: '',
@@ -1019,7 +1024,7 @@ function filtersChanged() {
 $('#q').addEventListener('input', debounce((e) => {
   S.q = e.target.value.trim().toLowerCase();
   S.shown = 150;
-  if (S.tab === 'radar') renderList(); else if (S.tab === 'pipeline') renderBoard();
+  if (S.tab === 'radar') renderList(); else if (S.tab === 'pipeline') renderBoard(); else if (S.tab === 'opps') opps.render();
 }, 120));
 
 $('#add-app').addEventListener('click', newItem);
@@ -1075,7 +1080,7 @@ document.addEventListener('keydown', (e) => {
   if (key === 'Escape') { closeDrawer(); $('#help').hidden = true; return; }
   if (key === '/') { e.preventDefault(); $('#q').focus(); return; }
   if (key === '?') { $('#help').hidden = false; return; }
-  if (['1', '2', '3', '4'].includes(key)) { setTab(['radar', 'pipeline', 'dash', 'settings'][Number(key) - 1]); return; }
+  if (['1', '2', '3', '4', '5'].includes(key)) { setTab(['radar', 'pipeline', 'dash', 'settings', 'opps'][Number(key) - 1]); return; }
   if (S.tab !== 'radar' || !S.visible.length) return;
   const move = (d) => {
     S.sel = Math.max(0, Math.min(S.visible.length - 1, S.sel + d));
@@ -1104,14 +1109,22 @@ document.addEventListener('visibilitychange', () => {
   const p = S.pendingApply;
   if (p && Date.now() - p.at > 20_000 && Date.now() - p.at < 3 * HOUR) {
     S.pendingApply = null;
-    const j = S.byId.get(p.id);
+    const j = p.job || S.byId.get(p.id);
     const it = j && trackItem(j.id);
     if (j && (!it || it.status === 'To Apply')) toast(`Did you apply to ${j.c}?`, [['Not yet', () => {}], ['Yes, mark applied', () => markApplied(j)]], 15000);
   }
 });
 
+// ---------- opportunities (opps.js) ----------
+const opps = opportunities({
+  $, esc, safeUrl, LS, S, LOCAL, RAW, trackItem, agoText, markApplied, dismissJob,
+  changed() { renderCounts(); if (S.tab === 'opps') opps.render(); },
+  putBack(id) { const it = trackItem(id); if (it) { it.del = true; it.u = Date.now(); } delete S.tracker.dismissed[id]; trackerChanged(); renderView(); },
+});
+
 // ---------- boot ----------
 (function boot() {
+  if (location.hash === '#opportunities') S.tab = 'opps';
   const m = location.hash.match(/setup=([^&]+)/);
   if (m) {
     S.token = decodeURIComponent(m[1]);
@@ -1121,8 +1134,10 @@ document.addEventListener('visibilitychange', () => {
   }
   setTab(S.tab);
   refresh();
+  opps.load();
   if (S.token) syncNow();
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, S.token ? 30_000 : 75_000);
+  setInterval(() => { if (document.visibilityState === 'visible') opps.load(); }, 5 * 60_000 + 1000);
   setInterval(() => { renderStatus(); if (S.token && document.visibilityState === 'visible') syncNow(); }, 60_000);
   setInterval(() => { if (S.tab === 'radar' && document.visibilityState === 'visible' && !$('#drawer').classList.contains('open')) renderList(); }, 60_000);
 }());

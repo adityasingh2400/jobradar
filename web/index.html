@@ -10,6 +10,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="opps.css">
 <script>
   try { const t = localStorage.getItem('radar.theme'); if (t === '"light"' || t === '"dark"') document.documentElement.dataset.theme = JSON.parse(t); } catch {}
 </script>
@@ -23,6 +24,7 @@
     </a>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="radar">Radar <span class="count" id="count-radar"></span></button>
+      <button role="tab" data-tab="opps">Opportunities <span class="count" id="count-opps"></span></button>
       <button role="tab" data-tab="pipeline">Pipeline <span class="count" id="count-pipeline"></span></button>
       <button role="tab" data-tab="dash">Dashboard</button>
       <button role="tab" data-tab="settings" aria-label="Settings">Settings</button>
@@ -41,6 +43,10 @@
     <div class="summary" id="summary"></div>
     <div class="list" id="list" role="list"></div>
     <div class="more" id="more"></div>
+  </section>
+
+  <section id="view-opps" class="view" hidden>
+    <div id="opps"></div>
   </section>
 
   <section id="view-pipeline" class="view" hidden>
@@ -81,7 +87,7 @@
       <dt>a</dt><dd>mark applied</dd>
       <dt>x</dt><dd>dismiss</dd>
       <dt>/</dt><dd>search</dd>
-      <dt>1 2 3 4</dt><dd>Radar · Pipeline · Dashboard · Settings</dd>
+      <dt>1 2 3 4 5</dt><dd>Radar · Pipeline · Dashboard · Settings · Opportunities</dd>
       <dt>Esc</dt><dd>close</dd>
     </dl>
     <button class="btn" data-close-help>Got it</button>
