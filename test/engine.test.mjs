@@ -129,4 +129,21 @@ assert.equal(e3.inst['gh:akuna'].suspect, undefined, 'alert clears');
 tick(2); r = notModified(e3);
 assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
 
+// 12. programs nobody calls internships are kept, as their own area; a rank called Fellow is not
+{
+  const e2 = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
+  const at = { sid: '', locations: ['San Francisco, CA'] };
+  e2.applyPoll(A, { key: 'gh:lab', company: 'Some Lab' }, { complete: true, items: [
+    { ...at, sid: 'gh:901', title: 'Fellows Program, ML Systems & Reinforcement Learning', url: 'https://x.co/?gh_jid=901' },
+    { ...at, sid: 'gh:902', title: 'AI Residency', url: 'https://x.co/?gh_jid=902' },
+    { ...at, sid: 'gh:903', title: 'Distinguished Engineer / Technical Fellow', url: 'https://x.co/?gh_jid=903' },
+  ] }, now);
+  assert.deepEqual([...e2.jobs.keys()].sort(), ['gh:901', 'gh:902']);
+  assert.ok(e2.jobs.get('gh:902').k.includes('prog'));
+  const saved = e2.serialize({ runner: 'test' });
+  const e3 = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
+  e3.load(JSON.parse(saved['jobs.json']), JSON.parse(saved['health.json']), JSON.parse(saved['instances.json']));
+  assert.equal(e3.jobs.size, 2, 'they survive a reload');
+}
+
 console.log(`engine tests passed (${e.jobs.size} jobs)`);

@@ -31,6 +31,35 @@ export function isInternTitle(title = '') {
   return true;
 }
 
+// ---------- fellowships, residencies and other programs ----------
+// Openings a student can join that nobody calls an internship. Employers list them on the same boards, and for years of
+// boards this radar read them and threw them away: Anthropic Fellows, AI residencies, research fellowships.
+const WHO = String.raw`(?:ai|a\.i\.|ml|ai\/ml|aiml|machine learning|deep learning|research|engineer(?:ing)?|software|swe|robotics|data|security|safety|red team(?:ing)?|quant\w*|technology|technical program|computer science|student|undergraduate|summer|modell?ing|applied \w+|visiting|product|design engineer|developer)`;
+const PROGRAM_RE = new RegExp([
+  String.raw`\bfellowships?\b`, String.raw`\bfellows program(me)?\b`, String.raw`\b${WHO} fellows?\b`,
+  String.raw`\bresidenc(y|ies)\b`, String.raw`\b${WHO} residents?\b`, String.raw`\bresident(,| -| –) (ai|ml|machine learning|research|software|robotics)\b`,
+  String.raw`\b${WHO} scholars?\b`, String.raw`\bscholars program(me)?\b`, String.raw`\bstudent researcher\b`,
+].join('|'), 'i');
+// A fellow can also be a rank (Technical Fellow), a doctor, a professor or a gig, and a residency can be a hospital's.
+const NOT_PROGRAM_RE = new RegExp([
+  String.raw`\b(technical|distinguished|principal|senior|sr\.?|staff|associate|chief|executive) fellow\b`, String.raw`\bfellow (engineer|architect|scientist)\b`,
+  String.raw`\bpost-?\s?doc\w*`, String.raw`\b(clinical|medical|medicine|physician|surg\w*|neurosurg\w*|nurs\w*|pharmac\w*|dental|veterinar\w*|therap\w*|psych\w*|pgy-?\d|hospital|patient|counsel\w*)\b`,
+  String.raw`\b(legal|law|prelaw|policy fellow\w*|economics|public affairs|journalis\w*|newsroom|reporter|investigations|broadcast\w*|producer|editorial|finance|tax|audit|marketing|media|social|teach\w*|education|tutor\w*|chef|culinary|makerspace|fundrais\w*|development fellow|creator|fashion|curatorial|museum)\b`,
+  String.raw`\b(skillbridge|hiring our heroes|military|veterans?|spouses?)\b`, String.raw`\b(human frontier collective|expression of interest)\b`,
+  String.raw`\b(residential|president|recruiter|manager|director|coordinator|head of|vp|lead)\b`, String.raw`\bresidents? only\b|\bresidents - survey\b`,
+  String.raw`\b(founder|entrepreneur|executive|expert|artist|writer|designer)s?[- ]in[- ]residen`,
+].join('|'), 'i');
+
+/** True for fellowships, residencies, research-scholar and student-researcher programs with something technical to them. */
+export function isProgramTitle(title = '') {
+  const t = String(title);
+  return PROGRAM_RE.test(t) && !NOT_PROGRAM_RE.test(t);
+}
+/** 'fellowship' | 'residency' | 'program', or '' when the title is not one. */
+export function programKind(title = '') {
+  return !isProgramTitle(title) ? '' : /residen/i.test(title) ? 'residency' : /fellow/i.test(title) ? 'fellowship' : 'program';
+}
+
 // ---------- degree level ----------
 export function degreeTag(title = '') {
   const t = String(title);
@@ -119,6 +148,7 @@ export function categoriesOf(title = '', hint = '') {
   const h = SIMPLIFY_CAT[String(hint || '').toLowerCase()];
   if (h) cats.add(h);
   for (const [cat, re] of CAT_RULES) if (re.test(t)) cats.add(cat);
+  if (isProgramTitle(t)) cats.add('prog');
   if (cats.size === 0 && /\bengineer(ing)?\b/i.test(t) && !OTHER_ENG_RE.test(t)) cats.add('swe');
   // "Engineering Intern" at a software company is SWE; "Mechanical Engineering Intern" is not.
   if (cats.has('swe') && OTHER_ENG_RE.test(t) && !/\b(software|developer|programm\w*|computer)\b/i.test(t) && !h) cats.delete('swe');
@@ -128,7 +158,7 @@ export function categoriesOf(title = '', hint = '') {
   return cats.size ? [...cats] : ['other'];
 }
 
-export const TECH_CATS = new Set(['swe', 'ai', 'data', 'quant', 'hw', 'pm']);
+export const TECH_CATS = new Set(['swe', 'ai', 'data', 'quant', 'hw', 'pm', 'prog']);
 
 const TECH_WORD_RE = /\b(engineer\w*|software|developer|data|machine learning|ai|research\w*|scien\w*|quant\w*|technical|technology|product manag\w*|computer|robot\w*|autonom\w*)\b/i;
 
@@ -163,6 +193,8 @@ export function regionOf(loc = '') {
   if (!l) return '';
   const remote = /\bremote(ly)?\b|\banywhere\b|\bwork from home\b|\bdistributed\b|\bvirtual\b/i.test(l);
   if (/\b(united states( of america)?|usa|u\.s\.a?\.?)\b/i.test(l) && !CANADA_RE.test(l)) return 'us';
+  // "Bengaluru, KA, IN" and "Munich, BY, DE": after a region code, the last two letters are a country, not a state.
+  if (/,\s*[A-Z0-9]{1,3},\s*(IN|DE|IL|ID|AR|CO|MA|PA|AL|GA|MT|NE|SC|VA|MN|MO|MS|MD|ME|LA)\s*$/.test(l)) return 'intl';
   if (/\bCAN\b/.test(l) || /\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b/.test(l)) return 'ca';
   if (US_STATE_RE.test(l) && !CANADA_RE.test(l) && !INTL_ISO2_TAIL.test(l)) return 'us';
   if (CANADA_RE.test(l)) return remote && /\b(us|usa|united states)\b/i.test(l) ? 'us' : 'ca';

@@ -20,6 +20,10 @@
     "Nuro", "Aurora", "Zoox", "Cruise", "Skydio", "Zipline", "Rivian", "Lucid", "Applied Intuition", "Scale", "Hugging Face", "Replit", "Runway", "ElevenLabs",
     "Glean", "Harvey", "Sierra", "Decagon", "Modal", "Together AI", "Fireworks AI", "Baseten", "Weights & Biases", "Hebbia", "Retool", "Benchling", "Verkada",
     "Samsara", "Flexport", "Gusto", "Deel", "Mercury", "Faire", "Wealthfront", "Grammarly", "Canva", "Quora", "Yelp", "Etsy", "eBay", "Expedia", "Booking.com",
-    "Palo Alto Networks", "CrowdStrike", "Okta", "Zscaler", "Wiz", "Snyk", "Nextdoor", "Twitch", "Peloton", "Squarespace", "Wayfair", "Chewy", "Visa", "Mastercard", "American Express"
+    "Palo Alto Networks", "CrowdStrike", "Okta", "Zscaler", "Wiz", "Snyk", "Nextdoor", "Twitch", "Peloton", "Squarespace", "Wayfair", "Chewy", "Visa", "Mastercard", "American Express",
+    "Reflection AI", "Physical Intelligence", "Periodic Labs", "Prime Intellect", "Black Forest Labs", "Luma AI", "World Labs", "Skild AI",
+    "Figure AI", "1X", "Generalist", "The Bot Company", "Neuralink", "Goodfire", "METR", "Redwood Research", "Apollo Research", "Irregular",
+    "Haize Labs", "Preference Model", "Kleiner Perkins", "Inferact", "RadixArk", "LangChain", "Exa", "OpenRouter", "Factory", "Cartesia", "Sesame",
+    "Snorkel AI", "Suno", "Liquid AI", "Nous Research", "Allen Institute for AI", "Arc Institute", "Isomorphic Labs"
   ]
 }

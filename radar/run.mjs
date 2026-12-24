@@ -14,9 +14,9 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as http from './lib/http.mjs';
-import { isInternTitle, tierOf, normCompany } from './lib/classify.mjs';
+import { isInternTitle, isProgramTitle, tierOf, normCompany } from './lib/classify.mjs';
 import { loadAdapters, makeCanonicalizer } from './sources/index.mjs';
-import { Engine } from './engine.mjs';
+import { Engine, RULES_VERSION } from './engine.mjs';
 import { DataStore } from './store.mjs';
 import { discover, buildPay, isDead } from './discover.mjs';
 
@@ -56,7 +56,8 @@ const store = new DataStore({ dir: dataDir, remote: opt('remote', remoteUrl()), 
 const adapters = await loadAdapters({ log });
 const canon = makeCanonicalizer(adapters);
 const engine = new Engine({ adapters, canon, config: cfg, log });
-const ctx = { http, isInternTitle, log: (...a) => log('[adapter]', ...a) };
+// What the adapters keep: internships and co-ops, and the programs nobody calls internships.
+const ctx = { http, isInternTitle: (t) => isInternTitle(t) || isProgramTitle(t), log: (...a) => log('[adapter]', ...a) };
 
 function loadFromStore() {
   engine.load(store.read('jobs.json') || [], store.read('health.json') || {}, store.read('instances.json') || {});
@@ -123,7 +124,9 @@ function byPriority(now, floorSec = 0) {
 
 async function runTask(t) {
   const inst = t.inst; // same object every poll, so adapters may cache resolved state on it
-  inst.etag = engine.inst[t.key]?.etag;
+  // Under new rules a board must be read in full once: a 304 would hide what the new rules now accept.
+  const h = engine.inst[t.key];
+  inst.etag = h?.rv === RULES_VERSION ? h.etag : undefined;
   const t0 = Date.now();
   let timer;
   try {

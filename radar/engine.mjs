@@ -5,7 +5,7 @@
 // health.json carries per-instance poll health, ETags, aliases and runner heartbeats.
 
 import {
-  isInternTitle, seasonOf, seasonOk, categoriesOf, TECH_CATS, isClearlyNonTech, degreeTag, fuzzyKey, tierOf, regionsOf,
+  isInternTitle, isProgramTitle, seasonOf, seasonOk, categoriesOf, TECH_CATS, isClearlyNonTech, degreeTag, fuzzyKey, tierOf, regionsOf,
 } from './lib/classify.mjs';
 import { isWeakSid } from './sources/index.mjs';
 
@@ -13,7 +13,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 // Bump whenever filtering/classification rules change. The first poll of each source under new
 // rules is a baseline: jobs the new rules newly accept are not reported as fresh postings.
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3; // 3: fellowships, residencies and student research programs count too
 const LIVE_GAP = 2 * HOUR;    // a board unpolled for longer than this can't time what appears on it
 const REOPEN_GAP = 12 * HOUR; // gone at least this long, then back: a reopen, not a flaky poll
 
@@ -209,7 +209,7 @@ export class Engine {
     const title = clean(it.title);
     const company = clean(it.company || inst.company);
     if (!title || !company) return null;
-    if (!it.intern && !isInternTitle(title)) return null;
+    if (!it.intern && !isInternTitle(title) && !isProgramTitle(title)) return null;
     const season = seasonOf(title, it.terms);
     if (!seasonOk(season, this.cfg.minStart)) return null;
     const cats = categoriesOf(title, it.catHint);

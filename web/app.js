@@ -45,7 +45,7 @@ function normCompany(name = '') {
 }
 
 // ---------- constants ----------
-const CATS = [['swe', 'SWE'], ['ai', 'AI/ML'], ['data', 'Data'], ['quant', 'Quant'], ['hw', 'Hardware'], ['pm', 'Product'], ['other', 'Other']];
+const CATS = [['swe', 'SWE'], ['ai', 'AI/ML'], ['data', 'Data'], ['quant', 'Quant'], ['hw', 'Hardware'], ['pm', 'Product'], ['prog', 'Fellowships'], ['other', 'Other']];
 const REGIONS = [['us', 'US'], ['remote', 'Remote'], ['ca', 'Canada'], ['intl', 'Intl'], ['unknown', '?']];
 const SEASONS = [['summer', 'Summer 2027'], ['off', 'Off-season'], ['unknown', 'Unspecified']];
 const AGES = [['all', 'Any age'], ['8h', '8-hour window'], ['1h', '1 hour'], ['24h', '24 hours'], ['3d', '3 days'], ['7d', '7 days'], ['30d', '30 days']];
@@ -74,7 +74,7 @@ const MODES = ['Onsite', 'Hybrid', 'Remote'];
 const SOURCES = ['Company Site', 'Referral', 'Recruiter Reached Out', 'LinkedIn', 'Handshake', 'Job Board', 'Career Fair', 'Cold Email', 'Other'];
 const PRIORITIES = ['Dream', 'High', 'Medium', 'Low'];
 const DEFAULT_FILTERS = {
-  seasons: ['summer', 'off', 'unknown'], cats: ['swe', 'ai'], regions: ['us', 'remote', 'unknown'],
+  seasons: ['summer', 'off', 'unknown'], cats: ['swe', 'ai', 'prog'], regions: ['us', 'remote', 'unknown'],
   tier: 'all', age: 'all', hideGrad: true, hideDone: true, openOnly: true, bayOnly: false, sort: 'new',
 };
 const BAY_RE = /\b(san francisco|sf|bay area|silicon valley|palo alto|mountain view|menlo park|sunnyvale|san jose|santa clara|cupertino|redwood city|redwood shores|san mateo|foster city|south san francisco|burlingame|san bruno|millbrae|oakland|berkeley|emeryville|alameda|fremont|newark|union city|hayward|milpitas|los gatos|saratoga|campbell|los altos|pleasanton|livermore|san ramon|dublin, ca|walnut creek|san carlos|belmont|brisbane|daly city|richmond, ca|novato|san rafael)\b/i;
@@ -108,6 +108,8 @@ const S = {
   maxFs: 0,
 };
 if (!S.seenAt) { S.seenAt = Date.now(); LS.set('radar.seenAt', S.seenAt); }
+// Fellowships and residencies joined the radar on 2026-12-24: switch them on once in filters saved before that.
+if (!LS.get('radar.progAdded', false)) { if (!S.filters.cats.includes('prog')) S.filters.cats = [...S.filters.cats, 'prog']; LS.set('radar.progAdded', true); LS.set('radar.filters', S.filters); }
 
 function loadTracker() {
   const t = LS.get('radar.tracker.v1', null);

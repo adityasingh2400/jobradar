@@ -360,6 +360,26 @@
   [
    "millennium",
    "Millennium"
+  ],
+  [
+   "haizelabs",
+   "Haize Labs"
+  ],
+  [
+   "imbue",
+   "Imbue"
+  ],
+  [
+   "arcinstitute",
+   "Arc Institute"
+  ],
+  [
+   "tavily",
+   "Tavily"
+  ],
+  [
+   "isomorphiclabs",
+   "Isomorphic Labs"
   ]
  ],
  "lever": [
@@ -398,6 +418,18 @@
   [
    "wealthsimple",
    "Wealthsimple"
+  ],
+  [
+   "apolloresearch",
+   "Apollo Research"
+  ],
+  [
+   "metr",
+   "METR"
+  ],
+  [
+   "epoch-ai",
+   "Epoch AI"
   ]
  ],
  "ashby": [
@@ -632,6 +664,146 @@
   [
    "scale",
    "Scale AI"
+  ],
+  [
+   "thinkingmachines",
+   "Thinking Machines Lab"
+  ],
+  [
+   "reflectionai",
+   "Reflection AI"
+  ],
+  [
+   "kleinerperkinsfellows",
+   "Kleiner Perkins"
+  ],
+  [
+   "PrimeIntellect",
+   "Prime Intellect"
+  ],
+  [
+   "radixark",
+   "RadixArk"
+  ],
+  [
+   "black-forest-labs",
+   "Black Forest Labs"
+  ],
+  [
+   "lumaai",
+   "Luma AI"
+  ],
+  [
+   "far.ai",
+   "FAR.AI"
+  ],
+  [
+   "irregular",
+   "Irregular"
+  ],
+  [
+   "nousresearch",
+   "Nous Research"
+  ],
+  [
+   "thebotcompany",
+   "The Bot Company"
+  ],
+  [
+   "cartesia",
+   "Cartesia"
+  ],
+  [
+   "humans-and",
+   "Humans&"
+  ],
+  [
+   "mechanize",
+   "Mechanize"
+  ],
+  [
+   "bespokelabs",
+   "Bespoke Labs"
+  ],
+  [
+   "letta",
+   "Letta"
+  ],
+  [
+   "judgmentlabs",
+   "Judgment Labs"
+  ],
+  [
+   "braintrust",
+   "Braintrust"
+  ],
+  [
+   "langchain",
+   "LangChain"
+  ],
+  [
+   "llamaindex",
+   "LlamaIndex"
+  ],
+  [
+   "reducto",
+   "Reducto"
+  ],
+  [
+   "sesame",
+   "Sesame"
+  ],
+  [
+   "chaidiscovery",
+   "Chai Discovery"
+  ],
+  [
+   "achira",
+   "Achira"
+  ],
+  [
+   "constellation",
+   "Constellation"
+  ],
+  [
+   "openrouter",
+   "OpenRouter"
+  ],
+  [
+   "factory",
+   "Factory"
+  ],
+  [
+   "warp",
+   "Warp"
+  ],
+  [
+   "roboflow",
+   "Roboflow"
+  ],
+  [
+   "turbopuffer",
+   "turbopuffer"
+  ],
+  [
+   "firecrawl",
+   "Firecrawl"
+  ],
+  [
+   "e2b",
+   "E2B"
+  ],
+  [
+   "livekit",
+   "LiveKit"
+  ],
+  [
+   "nudge",
+   "Nudge"
+  ],
+  [
+   "halluminate",
+   "Halluminate"
   ]
  ]
 }
