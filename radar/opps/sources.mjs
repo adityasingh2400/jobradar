@@ -5,6 +5,9 @@
 //   sprints     Apart Research's weekend research sprints
 //   hiring      startups that ask for interns in Hacker News' monthly "Who is hiring?"
 //   postings    single job-board postings on the watchlist: open for as long as the board serves them
+//   conferences research conferences held in California (ccfddl keeps the list): where people from the labs are in one room
+//   contests    machine learning contests on every platform (mlcontests.com keeps the list), with the last day to enter
+//   ucsb        talks and summits about AI, robots, brains and startups on his own campus
 // Same shape as collect.mjs, plus `say`: a sentence of detail for the web page.
 
 import * as http from '../lib/http.mjs';
@@ -93,7 +96,7 @@ export async function workshops(cfg, { cache, now = Date.now(), get = (u) => htt
   const topic = new RegExp(cfg.workshops.topics, 'i');
   return ids.map((id) => ({ id, ...cache[id] })).filter((w) => w.title && w.due > now && (isNear(w.where, cfg.near) || !w.where) && topic.test(w.title)).map((w) => {
     const y = w.id.match(conf)[2], name = w.id.match(conf)[1].replace(/\..*$/, '');
-    const full = w.title.replace(/^(the )?(first|second|third|fourth|fifth|sixth|\d+(st|nd|rd|th)) (international )?workshop (on|for) /i, '').replace(/^workshop (on|for) /i, '');
+    const full = w.title.replace(/^(the )?(ICLR|ICML|NeurIPS|CoRL|COLM|RSS)( 20\d\d)? workshop (on|for):? /i, '').replace(/^(the )?(first|second|third|fourth|fifth|sixth|\d+(st|nd|rd|th)) (international )?workshop (on|for) /i, '').replace(/^workshop (on|for) /i, '');
     return { title: `${full.length > 70 ? full.split(/:\s|\s[-–—]\s/)[0] : full} (${name.toUpperCase()} ${y} workshop)`, kind: 'workshop', org: `${name.toUpperCase()} ${y}`, url: cleanUrl(w.site) || `https://openreview.net/group?id=${w.id}`, start: w.start, end: null, city: w.where, country: '', mode: 'in person',
       deadline: w.due, opened: w.up, prize: 0, src: 'openreview', hosts: [], tier: 'A', note: 'Paper deadline', say: first(w.title) };
   });
@@ -160,6 +163,68 @@ export async function hiring(cfg, now = Date.now()) {
   if (!thread || now - Date.parse(thread.created_at) > 45 * DAY) return [];
   const d = await http.json(`${A}/search_by_date?tags=comment,story_${thread.objectID}&query=intern&hitsPerPage=200`);
   return fromHiring(d.hits.filter((h) => String(h.parent_id) === String(thread.objectID)), cfg, now);
+}
+
+// ---------- conferences near home ----------
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "April 26-28, 2027", "June 30 - July 2, 2027", "FEBRUARY 23-25, 2027": the first day, in the morning in California. */
+export const firstDay = (s, year) => {
+  const m = (s || '').match(/\b([a-z]{3})[a-z]*\.? (\d{1,2})\b/i), mo = m ? MON.indexOf(m[1].toLowerCase()) : -1;
+  return mo < 0 ? null : Date.UTC(year, mo, Number(m[2]), 17);
+};
+const FIELDS = { AI: 'A', DB: 'B', CG: 'B', HI: 'B', SC: 'B', MX: 'B' }; // the list's own fields: AI, data, graphics, people, security, mixed
+export function fromConferences(yml, cfg, now = Date.now()) {
+  const out = [];
+  for (const c of yml.split(/^- title: /m).slice(1)) {
+    const name = c.split('\n', 1)[0].trim(), get = (k, t = c) => (t.match(new RegExp(`^\\s+${k}: *['"]?(.*?)['"]?\\s*$`, 'm')) || [])[1] || '';
+    const field = get('sub');
+    if (!FIELDS[field]) continue;
+    for (const y of c.split(/^\s+- year: /m).slice(1)) {
+      const year = Number(y.slice(0, 4)), place = get('place', y), start = firstDay(get('date', y), year), url = cleanUrl(get('link', y));
+      if (!url || !start || start < now || start > now + 330 * DAY || !(isNear(place, cfg.near) || /\bCA\b|California/.test(place))) continue;
+      out.push({ title: `${name.replace(/^ACM /, '')} ${year}`, kind: 'event', org: name, url, start, end: null, city: place.split(',').map((s) => s.trim()).find((s) => isNear(s, cfg.near)) || place.split(',')[0], country: 'US', mode: 'in person', deadline: null, opened: null, prize: 0, src: 'conf', hosts: [], tier: FIELDS[field] === 'A' || /agent|robot|machine learning/i.test(get('description')) ? 'A' : 'B', note: 'Research conference', say: `${get('description')}, ${get('date', y)}.` });
+    }
+  }
+  return out;
+}
+export async function conferences(cfg) {
+  const yml = await http.text('https://ccfddl.github.io/conference/allconf.yml', { timeout: 40_000 });
+  if ((yml.match(/^- title: /gm) || []).length < 150) throw new Error('conference list changed its layout');
+  return fromConferences(yml, cfg);
+}
+
+// ---------- contests ----------
+const PLAY = /agent|\bllm|\bnlp|robot|control|neuro|brain|game|cod(e|ing)|program|reason|embod|vision|optimi|harness|benchmark/i;
+const DULL = /medic|health|clinic|cancer|cardi|biolog|chem|trading|equit|crypto|forecast|weather|agricult|tabular/i;
+/** What Kaggle and the others run. The day that counts is the last one to enter, which can be a week before the end. */
+export function fromContests(list, cfg, now = Date.now()) {
+  const day = (s) => { const t = s ? Date.parse(`${s} UTC`) : NaN; return Number.isFinite(t) ? endOfDay(new Date(t).toISOString()) : null; };
+  return list.map((c) => {
+    const prize = /\$/.test(c.prize || '') ? Number(c.prize.replace(/[^\d]/g, '')) : 0, by = c.sponsor && c.sponsor !== c.platform ? c.sponsor.trim() : '';
+    return { title: by && !c.name.includes(by) ? `${by}: ${c.name}` : c.name, kind: 'competition', org: by || c.platform || '', url: cleanUrl(c.url), start: null, end: day(c.deadline), city: '', country: '', mode: 'online', deadline: day(c['registration-deadline']) || day(c.deadline), opened: day(c.launched) && Math.min(now, day(c.launched)), rolling: false, prize, src: 'contests', hosts: [by], tier: prize >= 100_000 ? 'A' : 'B', note: '', say: first(c.note || ''), topic: `${c.name} ${(c.tags || []).join(' ')}` };
+  }).filter((o) => o.url && o.deadline > now && o.prize >= 10_000 && PLAY.test(o.topic) && !DULL.test(o.topic)).map(({ topic, ...o }) => o);
+}
+export async function contests(cfg) {
+  const list = (await http.json('https://raw.githubusercontent.com/mlcontests/mlcontests.github.io/master/competitions.json', { timeout: 20_000 })).data;
+  if (!Array.isArray(list) || list.length < 100) throw new Error('contest list changed its layout');
+  return fromContests(list, cfg);
+}
+
+// ---------- his own campus ----------
+const TOPIC = /\bAI\b|artificial intelligence|machine learning|language model|robot|neuro|hackathon|start-?up|entrepreneur|venture|data science/i;
+const STAFF = /teach|instruct|classroom|pedagog|supervis|certificate|workplace|community of practice|asynchronous|assess|gradescope|faculty|staff|course design/i;
+const onCampus = (o) => ({ kind: 'event', org: 'UC Santa Barbara', end: null, city: 'Santa Barbara', country: 'US', mode: 'in person', deadline: null, opened: null, prize: 0, src: 'ucsb', hosts: [], tier: 'B', note: 'On campus', ...o });
+/** The institute for mind and machine lists its summits and talks by hand. */
+export const fromMind = (html, now = Date.now()) => [...html.matchAll(/<h3>\s*<a href="(\/events\/[^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]{0,900}?<time datetime="([^"]+)"/g)]
+  .map((m) => onCampus({ title: textOf(m[2]).trim(), url: `https://mind-machine.ucsb.edu${m[1]}`, start: ms(m[3]) })).filter((o) => o.title && o.start > now);
+/** The campus calendar: hundreds of entries, most of them for staff. */
+export const fromCampus = (events, now = Date.now()) => events.map((e) => e.event).filter((e) => e && TOPIC.test(e.title) && !STAFF.test(e.title) && e.status !== 'canceled')
+  .map((e) => onCampus({ title: e.title.trim(), url: cleanUrl(e.localist_url), start: ms(e.event_instances?.[0]?.event_instance?.start || e.first_date), say: first(e.description_text) })).filter((o) => o.url && o.start > now);
+export async function ucsb() {
+  const events = [], api = (p) => http.json(`https://www.campuscalendar.ucsb.edu/api/2/events?days=90&pp=100&page=${p}`, { retries: 1, timeout: 20_000 });
+  const mind = await http.text('https://mind-machine.ucsb.edu/events', { timeout: 20_000 }).then((h) => fromMind(h), () => []);
+  for (let p = 1, last = 1; p <= Math.min(last, 8); p++) { const d = await api(p); events.push(...(d.events || [])); last = d.page?.total || 1; }
+  return [...mind, ...fromCampus(events)];
 }
 
 // ---------- single postings on the watchlist ----------

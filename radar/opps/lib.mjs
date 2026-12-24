@@ -19,6 +19,7 @@ export function cleanUrl(u) {
     x.hostname = x.hostname.replace(/^www\./, '').replace(/^lu\.ma$/, 'luma.com');
     for (const k of [...x.searchParams.keys()]) if (/^(utm_|tk$|ref|source$|fbclid|gclid|mc_|si$|s$|t$|trk)/i.test(k)) x.searchParams.delete(k);
     if (['luma.com', 'x.com', 'partiful.com'].includes(x.hostname)) x.search = '';
+    if (x.hostname === 'kaggle.com') { x.search = ''; x.pathname = x.pathname.replace(/^(\/competitions\/[^/]+)\/.*/, '$1'); }
     return x.toString().replace(/\/$/, '');
   } catch { return null; }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normName, cleanUrl, prizeOf, highSchoolOnly, deadlineOf, startOf, hostTier, pageState, announces, postId, linkKey, DAY } from '../radar/opps/lib.mjs';
 import { merge, score, pick, internships, alive, fromWatch, unsure, expected, boardPrograms, watchFor, clash, mark, nameMarks, namesIn } from '../radar/opps/rank.mjs';
-import { fromAiSafety, fromApart, fromHiring, workshops } from '../radar/opps/sources.mjs';
+import { fromAiSafety, fromApart, fromHiring, fromConferences, fromContests, fromMind, fromCampus, workshops } from '../radar/opps/sources.mjs';
 import { judge, latestGrad, readFits } from '../radar/opps/fit.mjs';
 import { check } from '../radar/opps/scout.mjs';
 import { watchPages } from '../radar/opps/collect.mjs';
@@ -184,4 +184,76 @@ const group = (title, where) => ({ groups: [{ content: { title: { value: title }
 const api = { active_venues: { groups: [{ members: ['ICLR.cc/2027/Workshop/AGENTS', 'ICLR.cc/2027/Workshop/FAR', 'ICLR.cc/2027/Workshop/OFF', 'ICLR.cc/2026/Workshop/PAST', 'Other.org/2027/Workshop/X'] }] }, 'ICLR.cc/2027/Workshop/AGENTS': group('Workshop on Agents in the Wild', 'San Francisco'), 'ICLR.cc/2027/Workshop/FAR': group('Agents Abroad', 'Rio de Janeiro'), 'ICLR.cc/2027/Workshop/OFF': group('Weather and Climate', 'San Francisco') };
 const ws = await workshops(cfg, { cache: {}, now, pause: 0, page: async () => '', get: async (u) => { const id = decodeURIComponent(u.split('id=')[1]); return id.endsWith('/-/Submission') ? { invitations: [{ duedate: on('2027-02-01') }] } : api[id]; } });
 assert.deepEqual(ws.map((o) => [o.kind, day(o.deadline)]), [['workshop', '2027-02-01']]); assert.match(ws[0].title, /Agents in the Wild/);
+// conferences: in California, ahead of us, in a field that is close
+const yml = `- title: ICLR
+  description: International Conference on Learning Representations
+  sub: AI
+  rank:
+    ccf: A
+  confs:
+  - year: 2026
+    link: https://iclr.cc/Conferences/2026
+    date: April 23-27, 2026
+    place: Rio de Janeiro, Brazil
+  - year: 2027
+    link: https://iclr.cc/Conferences/2027
+    timeline:
+    - deadline: '2026-09-18 23:59:59'
+    date: April 26-28, 2027
+    place: San Francisco, CA, USA
+- title: CVPR
+  description: Vision
+  sub: AI
+  confs:
+  - year: 2027
+    link: https://cvpr.org
+    date: June 22-24, 2027
+    place: Seattle, WA, United States
+- title: STOC
+  description: Theory
+  sub: CT
+  confs:
+  - year: 2027
+    link: https://stoc.org
+    date: June 6-11, 2027
+    place: San Diego, California, USA
+- title: SAIS
+  description: USENIX Conference on Secure Agentic-AI Systems
+  sub: SC
+  confs:
+  - year: 2027
+    link: https://usenix.org/sais27
+    date: June 30 - July 2, 2027
+    place: Santa Clara, CA, USA
+`;
+assert.deepEqual(fromConferences(yml, cfg, now).map((o) => [o.title, o.city, new Date(o.start).toISOString().slice(0, 10), o.tier]), [['ICLR 2027', 'San Francisco', '2027-04-26', 'A'], ['SAIS 2027', 'Santa Clara', '2027-06-30', 'A']]);
+// contests: the last day to enter counts, medicine and finance are left out
+const play = (o) => ({ name: 'Build an Agent That Plays Games', url: 'https://www.kaggle.com/competitions/x?ref=mlcontests', tags: ['agents'], launched: '23 Nov 2026', 'registration-deadline': '22 Feb 2027', deadline: '1 Mar 2027', prize: '$50,000', platform: 'Kaggle', sponsor: 'Google', ...o });
+const cs = fromContests([play({}), play({ name: 'Predict Cancer Risk with an LLM' }), play({ prize: '$1,000' }), play({ deadline: '1 Mar 2026', 'registration-deadline': null })], cfg, now);
+assert.deepEqual(cs.map((o) => [o.title, day(o.deadline), o.prize, o.url]), [['Google: Build an Agent That Plays Games', '2027-02-22', 50_000, 'https://kaggle.com/competitions/x']]);
+assert.equal(day(merge([[{ title: 'Google game agents (Kaggle)', kind: 'competition', url: 'https://www.kaggle.com/competitions/x', deadline: on('2027-03-01'), src: 'scout' }], cs], cfg, now)[0].deadline), '2027-02-22');
+// his campus: summits and talks, nothing for staff
+assert.deepEqual(fromMind('<h3>\n <a href="/events/all/2027/summit" hreflang="en">2027 AI Agents Summit</a>\n</h3><div><time datetime="2027-01-29T16:00:00Z">January 29, 2027</time></div><h3><a href="/events/all/2025/old">Old</a></h3><time datetime="2025-01-29T16:00:00Z">x</time>', now).map((o) => [o.title, o.url]), [['2027 AI Agents Summit', 'https://mind-machine.ucsb.edu/events/all/2027/summit']]);
+const cal = (title) => ({ event: { title, localist_url: 'https://campuscalendar.ucsb.edu/event/' + title.length, first_date: '2027-01-11', event_instances: [{ event_instance: { start: '2027-01-11T16:00:00-08:00' } }], description_text: 'Talk' } });
+assert.deepEqual(names(fromCampus([cal('AI in Action'), cal('AI for Teaching: Community of Practice'), cal('Macrame Workshop')], now)), ['AI in Action']);
+// one event on three dates is one line
+const thrice = ['2027-05-21', '2027-02-22', '2027-09-17'].map((d, i) => ({ title: 'Agentic Startup Hackathon', kind: 'hackathon', url: 'https://luma.com/abcd' + i, start: Date.parse(d + 'T17:00:00Z'), city: 'San Francisco', src: 'cerebralvalley', org: '' }));
+assert.deepEqual(merge([thrice], cfg, now).map((o) => [new Date(o.start).toISOString().slice(0, 10), o.later.length]), [['2027-02-22', 2]]);
+assert.equal(merge([thrice.map((o) => ({ ...o, title: 'AI Hackathon' }))], cfg, now).length, 3); // nobody's "AI hackathon" can be three different ones
+assert.equal(merge([[1, 2, 3].map((n) => ({ title: `Weekend Build #${n}: Robotics`, kind: 'hackathon', url: 'https://luma.com/week' + n, start: now + n * 60 * DAY, city: 'Mountain View', src: 'luma', org: 'GI' }))], cfg, now).length, 1);
+assert.equal(cleanUrl('https://www.kaggle.com/competitions/some-contest/overview?ref=x'), 'https://kaggle.com/competitions/some-contest');
+assert.deepEqual(pick([{ org: 'Lab', kind: 'fellowship', score: 9 }, { org: 'Lab', kind: 'grant', score: 8 }, { org: 'Lab', kind: 'fellowship', score: 7 }, { org: 'Else', kind: 'program', score: 1 }], 3).map((o) => o.score), [9, 8, 1]);
+// a list repeats what the company has taken down; the same posting on two of its sites
+{
+  const j = (o) => ({ id: o.u, st: 'open', rg: 'us', s: '2027', k: ['swe'], tr: 'S', fs: now, l: ['San Francisco, CA'], src: { simplify: {} }, ...o });
+  const jobs = [j({ c: 'Five Rings', t: 'Summer Intern 2027 - Software Developer', u: 'https://job-boards.greenhouse.io/fiverings/jobs/5349707008', src: { gh: { o: 1, ls: now } } }),
+    j({ c: 'Five Rings Capital', t: 'Software Development Intensive Program - LINK', u: 'https://job-boards.greenhouse.io/fiverings/jobs/5394515008', st: 'closed', src: { simplify: { o: 0 } } }),
+    j({ c: 'Quiet Bank', t: 'Quant Developer Intern', u: 'https://careers.quiet.com/1', st: 'closed', src: { icims: { o: 1, ls: now - 7 * DAY } } }), // closed by silence only
+    j({ c: 'Quiet Bank', t: 'Quant Developer Intern - Summer 2027', u: 'https://jobright.ai/jobs/info/77', src: { jobright: {} } }),
+    j({ c: 'Five Rings', t: 'LINK 2027: Software Development Intensive Program', u: 'https://jobright.ai/jobs/info/6a84', src: { jobright: {} } }),
+    j({ c: 'Salesforce', t: 'Summer 2027 Intern - Research, Undergrad', u: 'https://salesforce.wd12.myworkdayjobs.com/Futureforce/job/CA/Research_JR371631-1', src: { wd: {} } }),
+    j({ c: 'Slack', t: 'Summer 2027 Intern - Slack Research', u: 'https://salesforce.wd12.myworkdayjobs.com/Slack/job/CA/Research_JR371631', src: { wd: {} } })];
+  assert.deepEqual(internships(jobs, cfg, () => false, now).map((o) => o.org).sort(), ['Five Rings', 'Quiet Bank', 'Salesforce']);
+  assert.match(internships([j({ c: 'Silent', t: 'Software Intern', u: 'https://s.com/1', uv: now - 5 * DAY })], cfg, () => false, now)[0].note, /^Last seen open \w+ \d+, their site is not answering/);
+}
 console.log('opps: all checks passed');

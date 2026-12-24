@@ -14,7 +14,7 @@ const GROUPS = {
 const groupOf = (kind) => Object.keys(GROUPS).find((g) => GROUPS[g][1].includes(kind)) || 'research';
 const TYPE = { fellowship: 'Program', residency: 'Program', program: 'Program', hackathon: 'Hackathon', competition: 'Contest', workshop: 'Workshop', event: 'Event', grant: 'Grant', internship: 'Internship' };
 /** Where a thing was read, in words. */
-const FOUND = { radar: 'the company’s own job board', luma: 'Luma', lumacal: 'an organizer’s Luma calendar', cerebralvalley: 'Cerebral Valley', devpost: 'Devpost', mlh: 'MLH', openreview: 'OpenReview', aisafety: 'aisafety.com', apart: 'Apart Research’s own list', scout: 'a web search', conf: 'the conference’s own dates', reu: 'the National Science Foundation’s list', campus: 'a UCSB calendar', lfx: 'the Linux Foundation’s mentorship list', kaggle: 'Kaggle', hn: 'Hacker News', x: 'X', mail: 'your mail' };
+const FOUND = { radar: 'the company’s own job board', luma: 'Luma', lumacal: 'an organizer’s Luma calendar', cerebralvalley: 'Cerebral Valley', devpost: 'Devpost', mlh: 'MLH', openreview: 'OpenReview', aisafety: 'aisafety.com', apart: 'Apart Research’s own list', scout: 'a web search', conf: 'a list of research conferences', contests: 'mlcontests.com', ucsb: 'a UCSB calendar', hn: 'Hacker News' };
 const foundOn = (srcs = []) => {
   const l = srcs.filter((s) => FOUND[s]).map((s) => FOUND[s]), own = srcs.includes('watch');
   const all = l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '';
@@ -148,7 +148,7 @@ export function opportunities(app) {
         const t = a.querySelector('.door-t').getClientRects()[0], x1 = t.left - box.left - (wide ? 14 : 8), y1 = t.top - box.top + t.height / 2, y0 = Math.max(y, y1 - (wide ? 58 : 26)), x0 = sx(y0), id = `b${out.length}`;
         const d1 = `M${x0.toFixed(1)} ${y0.toFixed(1)}C${(x0 + 3).toFixed(1)} ${(y0 + (y1 - y0) * 0.8).toFixed(1)} ${(x0 + (x1 - x0) * 0.45).toFixed(1)} ${y1.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
         out.push(`<path id="${id}" class="branch${a.classList.contains('soon') ? ' soon' : ''}${a.classList.contains('in') ? ' in' : ''}" d="${d1}" pathLength="1" style="stroke:var(--k-${a.dataset.g});stroke-width:${a.dataset.w}"/>`);
-        if (a.classList.contains('fresh') && !still) for (const wait of [0, 1.1]) out.push(`<circle class="run" r="3" style="fill:var(--k-${a.dataset.g})"><animateMotion dur="2.2s" begin="${wait}s" repeatCount="indefinite" path="${d1}"/></circle>`);
+        if (a.classList.contains('fresh') && !still) for (const ahead of [0, 1.1]) out.push(`<circle class="run" r="3" style="fill:var(--k-${a.dataset.g})"><animateMotion dur="2.2s" begin="-${ahead}s" repeatCount="indefinite" path="${d1}"/></circle>`);
         a.dataset.b = id;
       }
     }

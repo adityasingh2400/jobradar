@@ -121,6 +121,9 @@ async function collect(all = true) {
   if (full) step('aisafety', false, () => M.aiSafety(cfg));
   if (all || due('apart', 6)) step('apart', false, () => M.sprints());
   if (all || due('hn', 12)) step('hn', false, () => M.hiring(cfg));
+  if (all || due('conf', 24)) step('conf', false, () => M.conferences(cfg));
+  if (all || due('contests', 12)) step('contests', false, () => M.contests(cfg));
+  if (all || due('ucsb', 12)) step('ucsb', false, () => M.ucsb());
   const venues = load('openreview.json', {});
   if (all || due('openreview', 6)) step('openreview', false, () => M.workshops(cfg, { cache: venues }).finally(() => save('openreview.json', venues)));
   if (all || due('posts', 0.5)) jobs.push(M.postings(cfg).then((p) => { const old = load('posts.json', {}); for (const [k, v] of Object.entries(p)) if (v) old[k] = v; save('posts.json', old); status.posts = Object.values(p).filter((v) => v === 'open').length + ' open'; }));
@@ -156,7 +159,7 @@ function addLeads(list) {
   save('leads.json', [...list.map((l) => ({ at: now, ...l })), ...load('leads.json', []).filter((l) => !names.has(l.name) && now - l.at < 2 * DAY)].slice(0, 30));
 }
 
-const LISTS = ['aisafety', 'openreview', 'lumacal', 'apart', 'hn', 'luma', 'cerebralvalley', 'devpost', 'mlh'];
+const LISTS = ['aisafety', 'openreview', 'lumacal', 'apart', 'hn', 'conf', 'contests', 'ucsb', 'luma', 'cerebralvalley', 'devpost', 'mlh'];
 /** Every opportunity that is alive, from everywhere, one entry each: before anything he handled is taken out. */
 function everything(now = Date.now()) {
   const scout = load('found.json', []).filter((o) => R.alive(o, now) && (!o.rolling || now - o.found < 45 * DAY));
@@ -166,7 +169,7 @@ function everything(now = Date.now()) {
 
 function rank() {
   const now = Date.now(), mine = handled();
-  const opps = everything(now).filter((o) => !mine.opp(o));
+  const opps = everything(now).filter((o) => !mine.opp(o) && !(o.status === 'opens soon' && Date.parse(o.watch?.expect) > now));
   const have = new Set(opps.map((o) => postId(o.url)).filter(Boolean));
   const jobs = R.internships(radarJobs(), cfg, (j) => have.has(postId(j.u) || j.id) || mine.job(j), now);
   // Devpost and Cerebral Valley give no date, but what was not in their lists an hour ago is new. (Luma's search comes and
@@ -201,6 +204,8 @@ const money = (n) => (n >= 1e6 ? `$${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${
 const dayOf = (t) => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
 function why(o) {
   if (o.fit?.price) return o.fit.price;
+  if (o.group) return `For ${o.group.replace(/^(neurodivergent)$/, '$1 people').replace(/^(skillbridge|military)$/, 'people leaving the military').replace(/^returnship$/, 'people coming back to work').replace(/^veteran$/, 'veterans')}`;
+  if (o.later) return `Again on ${o.later.slice(0, 2).map(dayOf).join(' and ')}`;
   if (o.clash?.days > 21) return `Full time from ${dayOf(o.start)}, during the quarter`;
   const facts = R.says(o.fit);
   if (o.kind === 'internship' && !o.note) { const d = Math.floor((Date.now() - o.opened) / DAY); return [d < 1 ? 'Posted today' : d === 1 ? 'Posted yesterday' : `Posted ${d} days ago`, o.fit?.pay].filter(Boolean).join(', '); }
@@ -217,7 +222,7 @@ function short(o, max = 54) {
     t = t.replace(/\b(summer|fall|winter|spring)?\s*20\d\d\b(\s*(summer|start))?/gi, ' ').replace(/\b(BS|MS|BA|MEng|PhD|undergrad(uate)?|bachelor'?s?)\b([/,& ]+(BS|MS|BA|MEng)\b)*/gi, ' ');
     t = t.replace(/\bInternship\b/gi, 'Intern').replace(/\bSoftware (Development )?Engineer(ing)?\b/gi, 'Software').replace(/\s+/g, ' ').replace(/\s+,/g, ',').replace(/(\s*[,–—|-]\s*){2,}/g, ', ').replace(/^[\s,–—:/|-]+|[\s,–—:/|-]+$/g, '');
     if (!/\b(intern|resident)\b/i.test(t)) t += ' Intern';
-    t = `${o.org}: ${t}`;
+    t = `${o.org}: ${t.toLowerCase().startsWith(o.org.toLowerCase() + ' ') ? t.slice(o.org.length + 1) : t}`;
   } else t = t.replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
   const parts = t.split(/\s[-–—|]\s|:\s(?=\S{3,}\s\S)/);
@@ -234,8 +239,12 @@ function names(o, max = 24) {
   const best = field.find((p) => !/^(software|research|engineer(ing)?|AI\/ML|machine learning( engineer)?)$/i.test(p)) || field[0] || 'Software';
   return { head, sub: cut(best, max) };
 }
+/** "SF", "California - San Francisco", "San Francisco, CA, USA" → "San Francisco" */
+const town = (c = '') => c.replace(/^(California|Calif|CA|USA?|United States)\s*[-–]\s*/i, '').replace(/^SF\b.*/, 'San Francisco').replace(/^San Francisco Bay Area$/, 'Bay Area').replace(/, (California|Calif|CA|USA?|United States)\b.*/, '').slice(0, 40);
+/** A sentence that only says the title again says nothing. */
+const adds = (o) => { const t = new Set(normName(o.title).split(' ')); return normName(o.say).split(' ').filter((w) => w.length > 3 && !t.has(w)).length > 2; };
 const oppId = (o) => createHash('sha1').update(o.url).digest('hex').slice(0, 10);
-const slim = (o) => ({ id: oppId(o), ...names(o), short: short(o, 44), opened: o.opened || 0, posted: o.kind === 'internship' ? o.opened : 0, title: o.title.slice(0, 90), kind: o.kind, org: o.org || '', url: o.url, city: o.mode === 'online' ? 'Online' : (o.city || '').replace(/^San Francisco Bay Area$/, 'Bay Area').replace(/, (California|Calif|CA|USA?|United States)\b.*/, '').slice(0, 40), start: o.start || 0, deadline: o.deadline || 0, rolling: !!o.rolling, prize: ['hackathon', 'competition'].includes(o.kind) ? o.prize || 0 : 0, why: why(o).slice(0, 60), tier: o.t || o.tier || '', score: o.score, first: o.first });
+const slim = (o) => ({ id: oppId(o), ...names(o), short: short(o, 44), opened: o.opened || 0, posted: o.kind === 'internship' ? o.opened : 0, title: o.title.slice(0, 90), kind: o.kind, org: o.org || '', url: o.url, city: o.mode === 'online' ? 'Online' : town(o.city), start: o.start || 0, deadline: o.deadline || 0, rolling: !!o.rolling, prize: ['hackathon', 'competition'].includes(o.kind) ? o.prize || 0 : 0, why: why(o).slice(0, 60), tier: o.t || o.tier || '', score: o.score, first: o.first });
 
 /** What to expect next, for the web page: a name, about when, and how that is known. */
 const next = (listed) => R.expected(cfg, listed).map((w) => ({ name: w.n, kind: w.k, org: w.org || '', about: Date.parse(w.expect + 'T17:00:00Z'), say: w.say || '', url: w.apply || w.u, tier: w.t || '' }));
@@ -252,7 +261,7 @@ function publish(all, status) {
   const fresh = all.filter((o) => o.opened > now - 3 * DAY && o.score >= 60).sort((a, b) => b.opened - a.opened).slice(0, 20).map(slim);
   const key = createHash('sha1').update(JSON.stringify([top, soon, fresh].map((l) => l.map(({ score, why, ...o }) => o)))).digest('hex');
   if (!has('dry') && key === old.key && now - old.at < HOUR) return; // nothing new to say (the hourly word tells the cloud that this Mac is awake)
-  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), by: CLOUD ? 'cloud' : 'mac', status, blind, sweep: sweepNote(), next: next(new Set(all.map((o) => o.watch?.n).filter(Boolean))), items: all.slice(0, 300).map((o) => ({ ...slim(o), say: o.say || undefined, mode: o.mode || undefined, note: o.note || undefined, srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
+  const files = { 'top.json': JSON.stringify({ at: new Date(now).toISOString(), top, soon, fresh }), 'opps.json': JSON.stringify({ at: new Date(now).toISOString(), by: CLOUD ? 'cloud' : 'mac', status, blind, sweep: sweepNote(), next: next(new Set(all.map((o) => o.watch?.n).filter(Boolean))), items: all.slice(0, 300).map((o) => ({ ...slim(o), say: (o.watch || (o.say && adds(o))) && o.say || undefined, mode: o.mode || undefined, note: o.note || undefined, srcs: o.srcs, evidence: o.evidence, seenAt: o.seenAt })) }) };
   if (has('dry')) { for (const [n, v] of Object.entries(files)) writeFileSync(join(DIR, `dry-${n}`), v); log('dry run, not published'); return; }
   const token = process.env.GITHUB_TOKEN, store = new DataStore({ dir: CLOUD ? join(DIR, '../opps-data') : join(HOME, '.jobradar', 'opps-data'), remote: `https://${CLOUD && token ? `x-access-token:${token}@` : ''}github.com/${cfg.repo}.git`, branch: cfg.branch, log });
   store.ensure();
@@ -336,10 +345,10 @@ async function doScout() {
 function known() {
   const all = everything(), order = rank(), soon = R.expected(cfg, new Set()), jobs = radarJobs();
   return (w) => {
-    const key = linkKey(w.u || ''), name = normName(w.n), entry = R.watchFor({ title: w.n, url: w.u || '' }, cfg);
+    const key = linkKey(w.u || ''), name = normName(w.n), entry = R.watchFor({ title: w.n, url: w.u || '' }, cfg) || cfg.watch.find((x) => key && linkKey(x.u) === key);
     const hit = all.find((o) => (key && linkKey(o.url) === key) || ` ${normName(o.title)} `.includes(` ${name} `) || o.watch?.n === w.n || (entry && o.watch?.n === entry.n)), i = hit ? order.findIndex((o) => o.url === hit.url) : -1;
     const next = !hit && soon.find((x) => x.n === w.n || x.n === entry?.n || normName(x.n).includes(name)), job = !hit && !next && jobs.find((j) => j.st === 'open' && (postId(w.u || '') ? j.id === postId(w.u) : j.u === w.u));
-    return { hit, entry, say: hit ? (i < 0 ? 'known, already handled' : `number ${i + 1} of ${order.length}`) : next ? `expected ${next.expect}` : job ? 'in the job radar' : entry ? 'watched, not open' : '' };
+    return { hit, entry, say: hit ? (hit.status === 'opens soon' ? `expected ${entry?.expect || 'soon'}` : i < 0 ? 'known, already handled' : `number ${i + 1} of ${order.length}`) : next ? `expected ${next.expect}` : job ? 'in the job radar' : entry ? 'watched, not open' : '' };
   };
 }
 

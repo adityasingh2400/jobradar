@@ -38,7 +38,7 @@ export const expected = (cfg, listed, now = Date.now()) => cfg.watch.filter((w) 
 
 /** Same event from several places → one entry. The watchlist's own words win, then facts the scout checked, then the most specific source. */
 export function merge(lists, cfg, now = Date.now()) {
-  const rankSrc = { watch: 0, scout: 1, aisafety: 2, radar: 3, luma: 4, lumacal: 5, cerebralvalley: 6, apart: 7, openreview: 7, devpost: 8, mlh: 9 };
+  const rankSrc = { watch: 0, scout: 1, aisafety: 2, radar: 3, luma: 4, lumacal: 5, cerebralvalley: 6, apart: 7, openreview: 7, conf: 7, ucsb: 7, devpost: 8, contests: 8, mlh: 9 };
   const all = lists.flat().filter((o) => o && o.title && o.url).sort((a, b) => (rankSrc[a.src] ?? 9) - (rankSrc[b.src] ?? 9));
   const out = [], byUrl = new Map(), byName = new Map();
   for (const o of all) {
@@ -50,6 +50,7 @@ export function merge(lists, cfg, now = Date.now()) {
     const twin = byUrl.get(key) || (byName.get(name) || []).find((p) => !day || !p.start || w?.k === 'fellowship' || Math.abs(Math.round(p.start / DAY) - day) <= 2);
     if (twin) {
       for (const k of ['start', 'end', 'city', 'country', 'mode', 'deadline', 'org', 'note', 'say', 'tier', 'by', 'evidence', 'seenAt']) if (!twin[k] && o[k]) twin[k] = o[k];
+      if (o.src === 'contests' && o.deadline) twin.deadline = Math.min(twin.deadline, o.deadline);
       if (twin.deadline) twin.rolling = false;
       if (o.opened) twin.opened = Math.min(twin.opened || Infinity, o.opened);
       twin.prize = Math.max(twin.prize || 0, o.prize || 0);
@@ -70,6 +71,13 @@ export function merge(lists, cfg, now = Date.now()) {
     if (o.watch?.apply) o.url = o.watch.apply;
     for (const k of ['note', 'say']) if (o.watch?.[k]) o[k] = o.watch[k];
   }
+  // the same event on several dates is one line: the next date, and when it comes again
+  const series = new Map();
+  for (const o of out.filter((o) => !o.watch && o.start && alive(o, now) && ['hackathon', 'event', 'workshop'].includes(o.kind)).sort((a, b) => a.start - b.start)) {
+    const n = normName(o.title.replace(/#\s?\d+/g, ' ')), k = `${n}|${normName(o.org)}`, one = series.get(k); // "Weekend Build #2"
+    if (!o.org && n.split(' ').length < 3) continue; // "AI hackathon" by nobody in particular can be two different ones
+    if (one) { one.later = [...(one.later || []), o.start]; o.closed = true; } else series.set(k, o);
+  }
   return out.filter((o) => alive(o, now));
 }
 
@@ -87,7 +95,7 @@ export function score(o, cfg, now = Date.now()) {
   }
   let s = (BASE[o.kind] ?? 18) + v + Math.max(0, ...(o.srcs || []).map((x) => cfg.boost?.[x] || 0));
   const host = hostTier([o.title, o.org, o.by, ...(o.hosts || [])], cfg.hosts);
-  const tiers = [o.watch?.t, o.tier, host?.tier].filter(Boolean).sort((a, b) => TIER_PTS[b] - TIER_PTS[a]);
+  const tiers = (o.watch?.t ? [o.watch.t] : [o.tier, host?.tier]).filter(Boolean).sort((a, b) => TIER_PTS[b] - TIER_PTS[a]);
   // what a stranger's list calls S is checked against the names above: only the watchlist or a known host makes an S
   o.host = host?.name || ''; o.t = tiers[0] === 'S' && !(o.watch?.t === 'S' || host?.tier === 'S') && !o.srcs?.includes('scout') ? 'A' : tiers[0] || '';
   s += (TIER_PTS[o.t] || 0) * (o.kind === 'competition' ? 0.5 : 1); // a big name on a contest is not a big name looking at you
@@ -129,7 +137,7 @@ export function namesIn(title) {
 export const says = (f) => [f?.len, f?.pay, f?.part && 'part time possible', f?.under && 'undergraduates welcome'].filter(Boolean);
 
 /** What the posting itself asks for (fit.mjs) and what the school year allows: open, not open, or only at a price. */
-const unfit = (o) => (o.fit?.no ? -200 : 0) + (o.fit?.price ? -30 : 0) + (!o.clash ? 0 : o.clash.days > 21 ? -30 : -4);
+const unfit = (o) => (o.fit?.no ? -200 : 0) + (o.fit?.price || o.group ? -30 : 0) + (!o.clash ? 0 : o.clash.days > 21 ? -30 : -4);
 
 /** A full-time program in person that starts while school is on: how many days of the term are left then. */
 export function clash(o, cfg) {
@@ -156,29 +164,44 @@ function soon(t, now) {
 const OFF = /research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
 const SIDE = /thin film|risk manag|chemist|biolog|synthesis|optics|photonic|wet lab|validation|verification|steering|chassis|\bGTM\b|business (systems|process|operations)|materials|quality|test eng|\bERP\b|support|compliance|policy/i; // real, but not what one would drop everything for
 
+const sameRole = (t) => [...new Set(normName(t).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of)$/.test(w)).sort().join(' ');
+const LISTED = /jobright\.ai|vansh\.nyc|linkedin\.com|simplify\.jobs/, LISTS = /^(simplify|vansh|jobright|linkedin|speedy)/; // other people's lists, not the company's own board
+/** Postings that a list still repeats after the company, whose own board we read, has taken them down. */
+function zombies(jobs, now) {
+  const own = (j) => !LISTED.test(j.u), co = (j) => normCompany(j.c).slice(0, 7), read = new Set(), shut = new Set(); // "Five Rings", "Five Rings Capital"
+  for (const j of jobs) {
+    const src = Object.entries(j.src || {});
+    if (src.some(([k, v]) => !LISTS.test(k) && v.o && now - v.ls < 3 * DAY)) read.add(co(j));
+    if (j.st !== 'open' && own(j) && src.every(([, v]) => !v.o)) shut.add(`${co(j)}|${sameRole(j.t)}`);
+  }
+  return (j) => !own(j) && read.has(co(j)) && shut.has(`${co(j)}|${sameRole(j.t)}`);
+}
+/** One posting can be on two sites of the same company (Slack's and Salesforce's): its number is the same. */
+const reqOf = (u) => (u.match(/^https:\/\/([\w-]+)\.wd\d+\.myworkdayjobs\.com\/.*_([A-Z]*-?\d{4,})(-\d+)?(?:\/|\?|$)/) || []).slice(1, 3).join(':');
+
 /** The best open internships out of the job radar's own data. `skip(job)` hides what is already handled. */
 export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
-  const out = [], perCo = new Map(), ever = new Set((cfg.evergreen || []).map((n) => n.toLowerCase()));
+  const out = [], perCo = new Map(), ever = new Set((cfg.evergreen || []).map((n) => n.toLowerCase())), gone = zombies(jobs, now);
   for (const j of jobs) {
     if (j.st !== 'open' || j.k?.includes('prog') || !/us|remote|^$/.test(j.rg || '') || /phd|mba|ms/.test(j.dg || '')) continue;
     const stays = ever.has((j.c || '').toLowerCase()); // from these few, an opening counts for as long as it is open
     if (!j.tr && !stays) continue;
-    if (!/2027|^Summer$|^$/.test(j.s || '') || !j.k?.some((k) => ['swe', 'ai', 'quant'].includes(k)) || skip(j)) continue;
+    if (!/2027|^Summer$|^$/.test(j.s || '') || !j.k?.some((k) => ['swe', 'ai', 'quant'].includes(k)) || skip(j) || gone(j)) continue;
     if (OFF.test(j.t)) continue;
     const known = j.lv || j.pa || (j.b ? 0 : j.fs), at = known || j.fs, age = (now - at) / DAY;
     if (age > 21 && !(stays && (/^Summer 2027$|^$/.test(j.s || '')))) continue;
     const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = near || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
     if ((j.l || []).length && !where) continue;
     const core = /software|machine learning|\bML\b|research (eng|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics|full.?stack|backend|infrastructure/i.test(j.t);
-    const base = (j.tr === 'S' || stays ? 58 : 42) + (near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0); // a posting that has been up for a year may never be read
-    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : ''), srcs: ['radar'], prize: 0, note: age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
+    const base = (j.tr === 'S' || stays ? 58 : 42) + (near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0) + (j.uv ? -8 : 0); // a posting that has been up for a year may never be read
+    out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : ''), srcs: ['radar'], prize: 0, note: j.uv ? `Last seen open ${new Date(j.uv).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, their site is not answering` : age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
   }
   out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || (b.opened || 0) - (a.opened || 0));
   const roles = new Set(); // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role
   return out.filter((o) => {
-    const co = normCompany(o.org).slice(0, 7), role = `${co}|${[...new Set(normName(o.title).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of)$/.test(w)).sort().join(' ')}`;
-    if (roles.has(role)) return false;
-    roles.add(role);
+    const co = normCompany(o.org).slice(0, 7), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);
+    if (roles.has(role) || (req && roles.has(req))) return false;
+    roles.add(role).add(req);
     const n = (perCo.get(co) || 0) + 1; perCo.set(co, n); return n <= 2;
   }).slice(0, 60);
 }
@@ -193,7 +216,7 @@ export function boardPrograms(jobs, cfg, skip = () => false, now = Date.now()) {
     if (!us && !near) continue;
     if (j.s && !/2027|^Summer$/.test(j.s)) continue;
     const known = j.lv || j.pa || (j.b ? 0 : j.fs);
-    out.push({ title: j.t.toLowerCase().includes(j.c.toLowerCase()) ? j.t : `${j.c}: ${j.t}`, kind, org: j.c, url: j.u, start: null, end: null, city: near || (j.l || []).find((l) => /us|remote|united states/i.test(l)) || (j.l || [])[0] || '', country: 'US', mode: '', deadline: null, opened: known || null, rolling: true, prize: 0, src: 'radar', jid: j.id, hosts: [], tier: j.tr || 'B', note: 'On its own job board', say: '' });
+    out.push({ title: j.t.toLowerCase().includes(j.c.toLowerCase()) ? j.t : `${j.c}: ${j.t}`, kind, org: j.c, url: j.u, start: null, end: null, city: near || (j.l || []).find((l) => /us|remote|united states/i.test(l)) || (j.l || [])[0] || '', country: 'US', mode: '', deadline: null, opened: known || null, rolling: true, prize: 0, src: 'radar', jid: j.id, hosts: [], tier: j.tr || 'B', note: 'On its own job board', say: '', group: (j.t.match(/\b(neurodivergent|veterans?|skillbridge|military|returnship|women)\b/i) || [])[1]?.toLowerCase() });
   }
   // one line per program, however many cities or teams it is posted for: "AIML Resident - Siri Speech", "AIML Resident - …"
   const seen = new Map();
@@ -210,7 +233,7 @@ export function pick(list, n = 12) {
   const left = [...list].sort((a, b) => b.score - a.score), out = [];
   while (out.length < n && left.length) {
     const block = Math.floor(out.length / 4), row = out.slice(block * 4);
-    const i = left.findIndex((o) => row.filter((p) => p.kind === o.kind).length < 2 && !out.some((p) => (p.org || p.title) === (o.org || o.title)));
+    const i = left.findIndex((o) => row.filter((p) => p.kind === o.kind).length < 2 && !out.some((p) => (p.org || p.title) === (o.org || o.title) && (p.kind === o.kind || !p.org)));
     out.push(...left.splice(i < 0 ? 0 : i, 1));
   }
   return out;

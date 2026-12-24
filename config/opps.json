@@ -33,7 +33,32 @@
     "El Segundo",
     "Riverside",
     "San Diego",
-    "La Jolla", "SF", "San Carlos", "Milpitas", "Emeryville", "Burlingame", "Foster City", "Los Altos", "Los Gatos", "San Bruno", "Alameda", "Hayward", "Pleasanton", "Livermore", "Campbell, CA", "Belmont, CA", "Brisbane, CA", "Newark, CA", "Hawthorne, CA", "Torrance", "Costa Mesa", "Culver City", "Newport Beach", "Camarillo", "Thousand Oaks", "Carpinteria"
+    "La Jolla",
+    "SF",
+    "San Carlos",
+    "Milpitas",
+    "Emeryville",
+    "Burlingame",
+    "Foster City",
+    "Los Altos",
+    "Los Gatos",
+    "San Bruno",
+    "Alameda",
+    "Hayward",
+    "Pleasanton",
+    "Livermore",
+    "Campbell, CA",
+    "Belmont, CA",
+    "Brisbane, CA",
+    "Newark, CA",
+    "Hawthorne, CA",
+    "Torrance",
+    "Costa Mesa",
+    "Culver City",
+    "Newport Beach",
+    "Camarillo",
+    "Thousand Oaks",
+    "Carpinteria"
   ],
   "geos": [
     [
@@ -489,6 +514,19 @@
       "u": "https://f.inc/"
     },
     {
+      "n": "a16z speedrun",
+      "k": "program",
+      "t": "A",
+      "org": "a16z",
+      "city": "San Francisco, CA",
+      "u": "https://speedrun.a16z.com/apply",
+      "apply": "https://speedrun.a16z.com/apply",
+      "nofetch": true,
+      "rolling": true,
+      "note": "Up to $1M for a new startup",
+      "say": "Read all year. The next group runs February 1 to April 16 in San Francisco."
+    },
+    {
       "n": "OpenAI Residency",
       "k": "residency",
       "t": "S",
@@ -511,6 +549,20 @@
       "expect": "2027-04-15",
       "match": "startup school",
       "say": "A free weekend with the people who run the companies, about 6,000 chosen from 30,000. The last two were June 16, 2025 and July 25, 2026. When the next application opens is not announced."
+    },
+    {
+      "n": "Y Combinator batch",
+      "k": "program",
+      "t": "S",
+      "org": "Y Combinator",
+      "city": "San Francisco, CA",
+      "u": "https://www.ycombinator.com/apply",
+      "apply": "https://www.ycombinator.com/apply",
+      "nofetch": true,
+      "deadline": "2027-02-23T04:00:00Z",
+      "title": "Y Combinator, spring batch",
+      "note": "The summer batch closes April 26",
+      "say": "Applications are read as they come in, and early ones are often interviewed early."
     },
     {
       "n": "YC Summer Fellows",
@@ -568,7 +620,20 @@
       "t": "A",
       "org": "Google",
       "city": "Remote",
-      "u": "https://summerofcode.withgoogle.com/"
+      "u": "https://summerofcode.withgoogle.com/",
+      "expect": "2027-03-15",
+      "say": "Proposals are taken March 15 to 30. The projects are announced February 18, and the weeks between are for talking to them."
+    },
+    {
+      "n": "LFX Mentorship",
+      "k": "program",
+      "t": "B",
+      "org": "Linux Foundation",
+      "city": "Remote",
+      "u": "https://mentorship.lfx.linuxfoundation.org/",
+      "nofetch": true,
+      "expect": "2027-02-03",
+      "say": "Paid part-time work on cloud open source, March to May. The plan is to take applications February 3 to 16."
     },
     {
       "n": "True Ventures Fellowship",
@@ -626,7 +691,8 @@
       "org": "Caltech",
       "city": "Pasadena, CA",
       "u": "https://sfp.caltech.edu/undergraduate-research/programs/surf",
-      "nofetch": true
+      "nofetch": true,
+      "match": "caltech (wave|surf)|(wave|surf) fellows"
     },
     {
       "n": "Anthropic Fellows Program, ML Systems & Reinforcement Learning",
@@ -787,6 +853,19 @@
       "say": "Requests are read on the first Monday of each month (January 4, February 1)."
     },
     {
+      "n": "Claude for Open Source",
+      "k": "grant",
+      "t": "S",
+      "v": 22,
+      "org": "Anthropic",
+      "city": "",
+      "u": "https://claude.com/contact-sales/claude-for-oss",
+      "apply": "https://claude.com/contact-sales/claude-for-oss",
+      "rolling": true,
+      "note": "Six months of Claude Ultra, free",
+      "say": "For maintainers, and for anyone with 100 or more merged pull requests in other people’s repos in the last 12 months."
+    },
+    {
       "n": "Astra Fellowship",
       "k": "fellowship",
       "t": "A",
@@ -885,6 +964,67 @@
       "say": "Teams of students spend nine weeks, June 21 to August 20, on one company’s research question. OpenAI helped sponsor the last one."
     },
     {
+      "n": "JPL Summer Internship",
+      "k": "program",
+      "t": "S",
+      "org": "NASA JPL",
+      "city": "Pasadena, CA",
+      "u": "https://www.jpl.nasa.gov/edu/internships/apply/summer-internship-program/",
+      "apply": "https://www.jpl.nasa.gov/edu/internships/apply/summer-internship-program/",
+      "nofetch": true,
+      "deadline": "2027-03-13T00:00:00Z",
+      "title": "JPL Summer Internship Program",
+      "note": "Ten weeks, housing and travel allowance",
+      "say": "Full time for at least ten weeks from May or June. U.S. citizens and permanent residents with a GPA of 3.0 or more."
+    },
+    {
+      "n": "NASA internships",
+      "k": "program",
+      "t": "A",
+      "v": 4,
+      "org": "NASA",
+      "city": "",
+      "u": "https://www.nasa.gov/learning-resources/internship-programs/",
+      "apply": "https://www.nasa.gov/learning-resources/internship-programs/",
+      "nofetch": true,
+      "deadline": "2027-03-02T04:59:00Z",
+      "title": "NASA internships, summer 2027",
+      "note": "Ten weeks at a NASA center, most are paid",
+      "say": "U.S. citizens with a GPA of 3.0 or more. The form for fall 2027 closes May 24."
+    },
+    {
+      "n": "Livermore Data Science Summer Institute",
+      "k": "program",
+      "t": "A",
+      "v": 12,
+      "org": "Lawrence Livermore National Laboratory",
+      "city": "Livermore, CA",
+      "u": "https://data-science.llnl.gov/dssi/apply",
+      "apply": "https://data-science.llnl.gov/dssi/apply",
+      "nofetch": true,
+      "deadline": "2027-01-16T07:59:00Z",
+      "start": "2027-06-21",
+      "title": "Data Science Summer Institute, Livermore Lab",
+      "note": "12 weeks of machine learning research, paid",
+      "say": "Pick the second group: June 21 to September 10, after finals. Pay is close to industry."
+    },
+    {
+      "n": "CMU Robotics Institute Summer Scholars",
+      "k": "program",
+      "t": "A",
+      "v": 4,
+      "org": "Carnegie Mellon",
+      "city": "Pittsburgh, PA",
+      "u": "https://riss.ri.cmu.edu/apply",
+      "apply": "https://riss.ri.cmu.edu/apply",
+      "nofetch": true,
+      "deadline": "2027-01-20T20:00:00Z",
+      "start": "2027-06-01",
+      "title": "CMU Robotics Institute Summer Scholars",
+      "note": "Robotics research, June 1 to August 6",
+      "say": "It starts in finals week, so ask first whether a late arrival works. The form closes January 20 at 3 PM."
+    },
+    {
       "n": "comma.ai challenges",
       "k": "competition",
       "t": "A",
@@ -895,6 +1035,20 @@
       "rolling": true,
       "note": "comma takes interns from its leaderboard",
       "say": "Write a better controller or compressor for a self-driving car, at your own pace. The top of the board gets noticed."
+    },
+    {
+      "n": "Anthropic performance take-home",
+      "k": "competition",
+      "t": "S",
+      "v": 12,
+      "org": "Anthropic",
+      "city": "Remote",
+      "u": "https://github.com/anthropics/original_performance_takehome",
+      "apply": "https://github.com/anthropics/original_performance_takehome",
+      "nofetch": true,
+      "rolling": true,
+      "note": "Their old hiring test, now public",
+      "say": "Get a simulated machine under 1,487 cycles, then send code and resume to the address in the readme. Newer models may have moved the bar."
     },
     {
       "n": "Vesuvius Challenge",
@@ -979,6 +1133,51 @@
       "title": "Agents in the Wild, a workshop at ICLR in San Francisco",
       "note": "Short papers on agents that fail in real use",
       "say": "April 29 to 30. Papers are due February 1. A place to show real agent failures you have fixed, in a room full of lab people."
+    },
+    {
+      "n": "ICLR conference in San Francisco",
+      "k": "event",
+      "t": "S",
+      "v": 26,
+      "org": "ICLR",
+      "city": "San Francisco, CA",
+      "u": "https://iclr.cc/Conferences/2027",
+      "apply": "https://iclr.cc/Conferences/2027",
+      "nofetch": true,
+      "open": true,
+      "start": "2027-04-26",
+      "until": "2027-04-26T07:00:00Z",
+      "title": "ICLR 2027, at Moscone in San Francisco",
+      "note": "A top machine learning conference, at home",
+      "say": "April 26 to 30, with the workshops on the last two days. Registration is open. The page for student aid and volunteers still shows 2026, so look again in the new year."
+    },
+    {
+      "n": "ICLR student aid and volunteers",
+      "k": "event",
+      "t": "A",
+      "v": 14,
+      "org": "ICLR",
+      "city": "San Francisco, CA",
+      "u": "https://iclr.cc/Conferences/2027/FinancialAssistance",
+      "expect": "2027-02-01",
+      "say": "Volunteers and students with aid get in for less or nothing. The page still shows last year’s round."
+    },
+    {
+      "n": "USENIX conference on secure AI agents",
+      "k": "event",
+      "t": "A",
+      "v": 10,
+      "org": "USENIX",
+      "city": "Santa Clara, CA",
+      "u": "https://www.usenix.org/conference/sais27",
+      "apply": "https://www.usenix.org/conference/sais27",
+      "nofetch": true,
+      "open": true,
+      "start": "2027-06-07",
+      "until": "2027-06-07T07:00:00Z",
+      "title": "SAIS 2027, a conference on secure AI agents",
+      "note": "The first one; papers are due February 4",
+      "say": "June 7 to 8 in Santa Clara, which is finals week. Papers of up to 13 pages, on agents that cannot be turned against their owner."
     },
     {
       "n": "RL environments workshop",
@@ -1194,7 +1393,6 @@
     ]
   ],
   "boost": {
-    "apart": 26,
-    "openreview": 8
+    "apart": 26
   }
 }
