@@ -126,8 +126,9 @@ assert.deepEqual(expected(W, new Set(), now).map((w) => w.n), ['Next Residency']
 // what leads to a lab outranks a famous name on an ordinary role, also a month after it opened
 const [mats] = merge([fromWatch(W, {}, now)], W, now), jobsOf = (o) => internships([job(o)], cfg, undefined, now);
 assert.equal(jobsOf({}).length, 1);
-for (const o of [{ s: 'Spring 2027' }, { s: 'Winter 2027' }, { t: 'Graduate AI Software Engineer Intern' }, { t: 'Technical Animator Intern' }]) assert.equal(jobsOf(o).length, 0, JSON.stringify(o)); // full time during school, or not his
+for (const o of [{ s: 'Spring 2027' }, { s: 'Winter 2027' }, { t: 'Graduate AI Software Engineer Intern' }, { t: 'Technical Animator Intern' }, { t: 'Product Analyst Intern' }, { t: 'Research Pathology Intern' }]) assert.equal(jobsOf(o).length, 0, JSON.stringify(o)); // full time during school, or not his
 assert.equal(jobsOf({ t: 'Software Engineer Intern, Undergraduate/Graduate' }).length, 1);
+assert.equal(jobsOf({ t: 'Quantitative Analyst Intern' }).length, 1);
 { // applied to on the company's own board, then listed elsewhere under a slightly different name: still handled
   const a = job({ id: 'own', c: 'Collaborative Robotics', t: 'SWE Intern, Agentic Robotics - Rising Senior', u: 'https://jobs.ashbyhq.com/cobot/1' }), b = job({ id: 'list', c: 'CoBot', t: 'SWE Intern, Agentic Robotics - Rising Senior Undergraduate', u: 'https://jobright.ai/jobs/info/1' });
   assert.equal(internships([a, b], cfg, undefined, now).length, 1);
