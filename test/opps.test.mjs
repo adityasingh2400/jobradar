@@ -173,6 +173,9 @@ assert.equal(said('As a user research engineer you will train models in PyTorch.
 assert.equal(said('Work with user researchers and designers on new features.').no, undefined);
 assert.equal(said('Internship Work Period: Must be available to work starting January 2026 and full-time during a 10-12 week period.').from, 'January');
 for (const t of ['Internship Work Period: Must be available to work full-time during a 10-12 week period starting May or June.', 'Start dates for this full-time role are typically between January and August 2027.', 'This is a full-time internship. Applications are reviewed starting in January.', 'Must be available to work part-time starting February.']) assert.equal(said(t).from, undefined, t);
+// the field of study can take a whole line, and a pay paragraph that lists every degree does not open the door
+assert.match(said('Current enrollment in a Computer Science, Electrical Engineering or Robotics with emphasis on AI, Machine Learning and Computer Vision or related degree-seeking program at the Master\u2019s or Doctorate level.\nActual pay will be determined based on several factors, including degree-seeking academic program (PhD, Master\u2019s, Bachelor\u2019s, etc).').no, /students only/);
+assert.equal(said('Currently enrolled in a degree program in Computer Science or a related field at the Bachelor\u2019s, Master\u2019s or Doctorate level.').no, undefined);
 assert.equal(judge('short').read, 0); assert.equal(latestGrad('graduating December 2027 or later'), 0);
 const fits = {}, seenUrls = [], list = ['a', 'b', 'c'].map((x) => ({ jid: x, url: 'https://one.com/' + x }));
 await readFits(list, fits, { grad: '2028-06', now, pause: 0, text: async (u) => { seenUrls.push(u); if (u.endsWith('b')) throw new Error('HTTP 429 slow down'); return 'Must be a current PhD student.' + pad2; } });

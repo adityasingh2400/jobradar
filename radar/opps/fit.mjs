@@ -49,10 +49,11 @@ const UNDER = /\b(bachelor|undergrad\w*|b\.?s\.?\b|b\.?a\.?\b(?! ?ck)|bs\/ms|ris
 const D = String.raw`(ph\.?\s?ds?|doctora(l|te)s?)`;
 const PHD = new RegExp([
   String.raw`\b(enrolled|pursuing|working towards?|studying for|accepted|admitted|complet(ing|ed)|finished|registered|current(ly)?|must|required?|requires|minimum|hold)\b[^.\n]{0,90}\b${D}\b`,
+  String.raw`\b(enrolled|enrollment|pursuing)\b[^.\n]{0,220}\b${D}\b`, // the field of study can take a whole line
   String.raw`\b${D}( students?| candidates?| degree)? (only|required|is required|are required)\b`,
   String.raw`\bfor (recent(ly)?[- ]\w+,?( or soon-to-graduate,?)? )?${D}( students?| candidates?| graduates?)?\b`,
 ].join('|'), 'i');
-const GRAD = /\b(enrolled|pursuing|complet(ing|ed)|finished|hold)\b[^.\n]{0,60}\b(master'?s|m\.?s\.?|graduate degree|graduate program|advanced degree)\b/i;
+const GRAD = /\b(enrolled|pursuing|complet(ing|ed)|finished|hold)\b[^.\n]{0,60}\b(master'?s|m\.?s\.?|graduate degree|graduate program|advanced degree)\b|\b(enrolled|enrollment|pursuing)\b[^.\n]{0,220}\b(master'?s|graduate)( or (doctorate|doctoral|ph\.?d\.?))?[- ](level|degree|program|student)/i;
 const WISH = /prefer|a plus|bonus|nice to have|ideal|desired|alongside/i, EQUAL = /equivalent|or similar|comparable|exceptional candidates/i;
 const LEAVE = /\bleave of absence\b|\btake a (gap )?(year|semester|term) off\b|\bdrop(ping)? out\b/i;
 const MO = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11, spring: 5, summer: 7, fall: 11, winter: 11 };
@@ -121,7 +122,8 @@ export function judge(text, grad = '2028-06') {
   if (text.length < 300) return { read: 0 };
   const out = { read: 1, ...facts(text) }, wants = text.split(/\n+|(?<=[.;])\s+/);
   const no = (why, line = '') => ({ ...out, no: why, line: line.trim().slice(0, 200) });
-  const under = wants.some((l) => UNDER.test(l) && /degree|enrolled|pursuing|student|program|graduat|junior|senior|undergrad|welcome|open to/i.test(l));
+  // "pay depends on the degree program (PhD, Master's, Bachelor's)" says nothing about who may apply
+  const under = wants.some((l) => UNDER.test(l) && /degree|enrolled|pursuing|student|program|graduat|junior|senior|undergrad|welcome|open to/i.test(l) && !/\b(pay|salary|compensation|offer)\b[^\n]*\b(determined|depend\w*|based on|factors|vary|varies)\b/i.test(l));
   const phd = wants.find((l) => PHD.test(l) && !UNDER.test(l) && !WISH.test(l));
   const ms = wants.find((l) => GRAD.test(l) && !UNDER.test(l) && !WISH.test(l));
   if (!under && phd && !EQUAL.test(phd)) return no('PhD students only', phd);
@@ -146,7 +148,7 @@ export function judge(text, grad = '2028-06') {
   return out;
 }
 
-export const FIT_RULES = 5; // raise it when postings are read differently
+export const FIT_RULES = 6; // raise it when postings are read differently
 /**
  * Reads the postings near the top that were not read yet, one at a time per site. `cache` is kept by id: what a posting asks
  * for rarely changes, so it is read again after a month. A site that says "too fast" is left alone until the next run.
