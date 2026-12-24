@@ -117,9 +117,10 @@ async function firstPage(ctx, st, host, q) {
   throw err;
 }
 
+const COUNTRY = new Intl.DisplayNames(['en'], { type: 'region' });
 function locationsOf(p) {
-  const raw = (Array.isArray(p.standardizedLocations) && p.standardizedLocations.length ? p.standardizedLocations : p.locations)
-    || (p.location ? [p.location] : []);
+  const raw = ((Array.isArray(p.standardizedLocations) && p.standardizedLocations.length ? p.standardizedLocations : p.locations)
+    || (p.location ? [p.location] : [])).map((l) => (/^[A-Z]{2}$/.test(l) ? COUNTRY.of(l) || l : l)); // a bare "CA" here is Canada
   const out = [];
   for (const l of raw) {
     const s = String(l || '').replace(/\s*\|\s*N\/A\s*$/i, '').replace(/,(?=\S)/g, ', ').trim();

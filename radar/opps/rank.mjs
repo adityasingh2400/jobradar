@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { normName, cleanUrl, linkKey, hostTier, isNear, DAY } from './lib.mjs';
-import { normCompany, programKind } from '../lib/classify.mjs';
+import { normCompany, programKind, regionOf } from '../lib/classify.mjs';
 
 const TIER_PTS = { S: 38, A: 22, B: 10 };
 const BASE = { hackathon: 30, fellowship: 40, residency: 40, program: 36, competition: 34, grant: 34, workshop: 26, event: 8 };
@@ -91,7 +91,7 @@ export function score(o, cfg, now = Date.now()) {
   if (o.kind === 'internship') {
     o.t = o.t || o.watch?.t || '';
     const base = o.base ?? (o.watch ? 58 : 36) + (isNear(o.city, cfg.near) ? 8 : 0);
-    return Math.round(base + v + fresh(o.opened, now) * (!o.t ? 0.4 : o.heard ? 0.5 : 1) + soon(o.deadline, now) + unfit(o));
+    return Math.round(base + v + fresh(o.opened, now) * (!o.t ? 0.4 : o.heard ? 0.5 : o.t === 'A' && !o.watch ? 0.7 : 1) + soon(o.deadline, now) + unfit(o));
   }
   let s = (BASE[o.kind] ?? 18) + v + Math.max(0, ...(o.srcs || []).map((x) => cfg.boost?.[x] || 0));
   const host = hostTier([o.title, o.org, o.by, ...(o.hosts || [])], cfg.hosts);
@@ -161,7 +161,8 @@ function soon(t, now) {
   return d < 0 ? 0 : d <= 1.5 ? 28 : d <= 3 ? 14 : d <= 7 ? 10 : d <= 14 ? 5 : 0;
 }
 
-const OFF = /with \w+ university|research park|research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
+const AIM = /\bagent(s|ic)?\b|\bRL\b|reinforcement|\bevals?\b|research engineer|forward deployed|\b(AI|ML|machine learning) (research|engineer|software|platform|infra)|machine learning|\bLLMs?\b|robotics software|(software|backend|full.?stack|product) (engineer|develop)/i;
+const OFF = /with \w+ university|research park|graduate level|[-–(,] ?graduate\b|bioanaly|project manag|wet lab|clinical|product engineering|business systems|sourcing|new grad|research scien(tist|ce)|program manag|product manag|\btpm\b|\bdata analy|equipment|mechanic|electric|manufactur|process eng|cooling|thermal|supply|hardware|ph\.?d|master'?s|\bMBA\b|audit|tax|marketing|sales|technician|facilit|junior (software|developer)|jr\.? developer|analytics|design research|\bUX\b|content|legal|finance|recruit|high school/i;
 const SIDE = /thin film|risk manag|chemist|biolog|synthesis|optics|photonic|wet lab|validation|verification|steering|chassis|\bGTM\b|business (systems|process|operations)|materials|quality|test eng|\bERP\b|support|compliance|policy/i; // real, but not what one would drop everything for
 
 const sameRole = (t) => [...new Set(normName(t).split(' '))].filter((w) => !/^(intern|internship|summer|fall|start|usa?|bs|ms|program|and|of)$/.test(w)).sort().join(' ');
@@ -183,28 +184,31 @@ const reqOf = (u) => (u.match(/^https:\/\/([\w-]+)\.wd\d+\.myworkdayjobs\.com\/.
 export function internships(jobs, cfg, skip = () => false, now = Date.now()) {
   const out = [], perCo = new Map(), ever = new Set((cfg.evergreen || []).map((n) => n.toLowerCase())), gone = zombies(jobs, now);
   for (const j of jobs) {
-    if (j.st !== 'open' || j.k?.includes('prog') || !/us|remote|^$/.test(j.rg || '') || /phd|mba|ms/.test(j.dg || '')) continue;
+    if (j.st !== 'open' || j.k?.includes('prog') || !/us|^remote$|^$/.test(j.rg || '') || // "remote" next to Berlin alone means Germany
+      /phd|mba|ms/.test(j.dg || '')) continue;
     const stays = ever.has((j.c || '').toLowerCase()); // from these few, an opening counts for as long as it is open
     const town = cfg.town?.length && (j.l || []).find((l) => isNear(l, cfg.town)); // close to campus: possible during school
-    if (!j.tr && !stays && !town) continue;
+    // a small company with no name yet still counts when the work is exactly his, near home, and on its own job board
+    const aimed = !j.tr && !stays && !town && !j.uv && AIM.test(j.t) && Object.keys(j.src || {}).some((k) => !LISTS.test(k)) && (j.l || []).some((l) => isNear(l, cfg.near));
+    if (!j.tr && !stays && !town && !aimed) continue;
     if (!/2027|^Summer$|^$/.test(j.s || '') || !j.k?.some((k) => ['swe', 'ai', 'quant'].includes(k)) || skip(j) || gone(j)) continue;
     if (OFF.test(j.t)) continue;
     const known = j.lv || j.pa || (j.b ? 0 : j.fs), at = known || j.fs, age = (now - at) / DAY;
     if (age > (town ? 120 : 21) && !(stays && (/^Summer 2027$|^$/.test(j.s || '')))) continue;
-    const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = town || near || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
+    const near = (j.l || []).find((l) => isNear(l, cfg.near)), where = town || near || (j.l || []).find((l) => regionOf(l) === 'us') || (j.l || []).find((l) => !/canada|, (ON|BC|QC|AB)\b/i.test(l));
     if ((j.l || []).length && !where) continue;
     const core = /software|machine learning|\bML\b|research (eng|intern)|\bAI (eng|res)|applied scien|forward deployed|quant|robotics|full.?stack|backend|infrastructure/i.test(j.t);
-    const base = (j.tr === 'S' || stays ? 58 : j.tr ? 42 : 34) + (town ? 10 : near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0) + (j.uv ? -8 : 0); // a posting that has been up for a year may never be read
+    const base = (j.tr === 'S' || stays ? 58 : j.tr ? 42 : town ? 34 : 30) + (town ? 10 : near ? 8 : 0) + (j.k.includes('ai') || /machine learning|\bAI\b|\bML\b|agent|robot/i.test(j.t) ? 6 : 0) + (SIDE.test(j.t) ? -18 : core ? 8 : -6) + (age > 300 ? -14 : 0) + (j.uv ? -8 : 0); // a posting that has been up for a year may never be read
     out.push({ title: j.t, kind: 'internship', org: j.c, url: j.u, city: where || '', mode: '', opened: known || null, base, heard: !j.hd, jid: j.id, t: j.tr || (stays ? 'S' : town ? 'A' : ''), srcs: ['radar'], prize: 0, note: j.uv ? `Last seen open ${new Date(j.uv).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, their site is not answering` : town ? `In ${town.split(',')[0]}, close to campus` : age > 21 ? `Open since ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(age > 300 ? { year: 'numeric' } : {}), timeZone: 'UTC' })}` : known ? '' : 'Open now' });
   }
   out.sort((a, b) => (b.base + fresh(b.opened, now)) - (a.base + fresh(a.opened, now)) || (b.opened || 0) - (a.opened || 0));
   const roles = new Set(); // "GTM AI Engineer Intern" and "2027 Intern - GTM AI Engineer Intern" are one role
   return out.filter((o) => {
-    const co = normCompany(o.org).slice(0, 7), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);
+    const co = normCompany(o.org).slice(0, 7).replace(/^cobot$/, 'collabo'), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);
     if (roles.has(role) || (req && roles.has(req))) return false;
     roles.add(role).add(req);
     const n = (perCo.get(co) || 0) + 1; perCo.set(co, n); return n <= 2;
-  }).slice(0, 60);
+  }).slice(0, 90);
 }
 
 /** Fellowships, residencies and research programs from the same boards: what the job radar threw away until 2026-12-24. */

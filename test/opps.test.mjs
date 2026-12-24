@@ -256,6 +256,11 @@ assert.deepEqual(pick([{ org: 'Lab', kind: 'fellowship', score: 9 }, { org: 'Lab
     j({ c: 'Salesforce', t: 'Summer 2027 Intern - Research, Undergrad', u: 'https://salesforce.wd12.myworkdayjobs.com/Futureforce/job/CA/Research_JR371631-1', src: { wd: {} } }),
     j({ c: 'Slack', t: 'Summer 2027 Intern - Slack Research', u: 'https://salesforce.wd12.myworkdayjobs.com/Slack/job/CA/Research_JR371631', src: { wd: {} } })];
   assert.deepEqual(internships(jobs, cfg, () => false, now).map((o) => o.org).sort(), ['Five Rings', 'Quiet Bank', 'Salesforce']);
+  // a small company counts when the work is exactly his, near home, on its own board; an office abroad with "remote" does not
+  const small = (o) => j({ tr: '', src: { ashby: { o: 1 } }, ...o });
+  const aim = internships([small({ c: 'Tiny AI', t: 'Research Engineer Intern, Agents', u: 'https://t.com/1' }), small({ c: 'Listed Only', t: 'AI Engineer Intern', u: 'https://t.com/2', src: { linkedin: {} } }), small({ c: 'Far Away', t: 'AI Engineer Intern', u: 'https://t.com/3', l: ['Boise, ID'] }),
+    small({ c: 'Off Topic', t: 'Clinical Data Intern, AI', u: 'https://t.com/4' }), j({ c: 'Berlin Co', t: 'Software Engineer Intern', u: 'https://t.com/5', l: ['Hub - Berlin', 'Remote'], rg: 'remote,intl' }), j({ c: 'Two Offices', t: 'Software Engineer Intern', u: 'https://t.com/6', l: ['Hub - Toronto', 'Hub - New York'], rg: 'us,ca' })], cfg, () => false, now);
+  assert.deepEqual(aim.map((o) => [o.org, o.city]).sort(), [['Tiny AI', 'San Francisco, CA'], ['Two Offices', 'Hub - New York']]);
   // software work in his college town counts without a famous name; another school's program does not
   const local = internships([j({ c: 'Small Co', t: 'Software Intern', u: 'https://sc.com/1', tr: '', l: ['Goleta, CA, US'], fs: now - 60 * DAY }), j({ c: 'Other Co', t: 'Software Intern', u: 'https://oc.com/1', tr: '', l: ['Dallas, TX'] }), j({ c: 'Big', t: 'Software Engineer Co-op with Drexel University', u: 'https://big.com/1' })], cfg, () => false, now);
   assert.deepEqual(local.map((o) => [o.org, o.note]), [['Small Co', 'In Goleta, close to campus']]);

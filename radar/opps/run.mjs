@@ -192,7 +192,7 @@ function rank() {
 
 /** Before a posting from a job board makes the front page, its own text is read once: may an undergraduate apply at all? */
 async function readTop(max) {
-  const list = rank().filter((o) => o.jid && !o.watch), jobs = list.filter((o) => o.kind === 'internship').slice(0, 40), fits = load('fits.json', {});
+  const list = rank().filter((o) => o.jid && !o.watch), jobs = list.filter((o) => o.kind === 'internship').slice(0, 80), fits = load('fits.json', {});
   const r = await readFits([...jobs.slice(0, 15), ...list.filter((o) => o.kind !== 'internship'), ...jobs.slice(15)], fits, { grad: `${cfg.grad}-06`, max });
   save('fits.json', fits);
   const no = Object.values(fits).filter((f) => f.no).length;
@@ -240,7 +240,7 @@ function names(o, max = 24) {
   return { head, sub: cut(best, max) };
 }
 /** "SF", "California - San Francisco", "San Francisco, CA, USA" → "San Francisco" */
-const town = (c = '') => c.replace(/^(California|Calif|CA|USA?|United States)\s*[-–]\s*/i, '').replace(/^SF\b.*/, 'San Francisco').replace(/^San Francisco Bay Area$/, 'Bay Area').replace(/, (California|Calif|CA|USA?|United States)\b.*/, '').slice(0, 40);
+const town = (c = '') => c.replace(/^((office )?hub|California|Calif|CA|USA?|United States)\s*[-–]\s*/i, '').replace(/^\d+ [^,]+, ([A-Z][a-z]+( [A-Z][a-z]+)?), CA\b.*/, '$1').replace(/^SF\b.*/, 'San Francisco').replace(/^San Francisco Bay Area$/, 'Bay Area').replace(/, (California|Calif|CA|USA?|United States)\b.*/, '').slice(0, 40);
 /** A sentence that only says the title again says nothing. */
 const adds = (o) => { const t = new Set(normName(o.title).split(' ')); return normName(o.say).split(' ').filter((w) => w.length > 3 && !t.has(w)).length > 2; };
 const oppId = (o) => createHash('sha1').update(o.url).digest('hex').slice(0, 10);
