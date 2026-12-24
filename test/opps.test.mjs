@@ -134,6 +134,8 @@ assert.equal(jobsOf({ t: 'Quantitative Analyst Intern' }).length, 1);
   assert.equal(internships([a, b], cfg, undefined, now).length, 1);
   assert.equal(internships([a, b], cfg, (j) => j.id === 'own', now).length, 0);
   assert.equal(internships([{ ...a, c: 'Echo Neurotechnologies', t: 'ML Intern' }, { ...b, c: 'Kaon', t: 'ML Intern' }], cfg, undefined, now).length, 1); // renamed, still one company
+  const two = [{ ...b, id: 'li', u: 'https://www.linkedin.com/jobs/view/1', pa: now - 3_600_000 }, a], [one, ...rest] = internships(two, cfg, undefined, now);
+  assert.deepEqual([one.url, one.jid, rest.length], [a.u, 'own', 0]); // the newer one is on LinkedIn, the link still goes to the company's own page
 }
 const val = jobsOf({ t: 'Chassis Validation Software Intern', c: 'Tesla', pa: now - 3 * DAY })[0];
 assert.ok(score(mats, W, now) > score(val, cfg, now) + 20, 'MATS above a validation internship');

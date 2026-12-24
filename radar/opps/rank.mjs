@@ -218,10 +218,12 @@ export function internships(jobs, cfg, skip = () => false, now = Date.now(), dea
   // not come back when a list has it under another.
   const cos = new Set(out.map((o) => coOf(o.org)));
   const roles = new Set(jobs.filter((j) => cos.has(coOf(j.c)) && skip(j)).map((j) => `${coOf(j.c)}|${sameRole(j.t)}`));
+  const kept = new Map(), detour = (u) => LISTED.test(u) || /workatastartup\.com/.test(u);
   return out.filter((o) => {
-    const co = coOf(o.org), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url);
+    const co = coOf(o.org), role = `${co}|${sameRole(o.title)}`, req = reqOf(o.url), twin = kept.get(role);
+    if (twin && detour(twin.url) && !detour(o.url)) Object.assign(twin, { url: o.url, jid: o.jid, board: o.board }); // the link goes to the company's own page
     if (roles.has(role) || (req && roles.has(req))) return false;
-    roles.add(role).add(req);
+    roles.add(role).add(req); kept.set(role, o);
     const n = (perCo.get(co) || 0) + 1; perCo.set(co, n); return n <= 2;
   }).slice(0, 90);
 }
