@@ -268,8 +268,18 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   const { default: rad, rows } = await import('../radar/sources/platforms/radancy.mjs'), http = await import('../radar/lib/http.mjs');
   const [r] = rows('<li><a href="/job/san-francisco/2027-summer-internship-program-aladdin/45831/97150826672" data-job-id="97150826672"><h2>2027 Summer Internship Program &amp; Aladdin</h2><span class="job-location">San Francisco, CA</span><span class="job-date-posted">06/30/2026</span></a></li>', http);
   assert.deepEqual([r.title, r.place, r.postedAt], ['2027 Summer Internship Program & Aladdin', 'San Francisco, CA', '2026-06-30T00:00:00Z']);
+  // two more ways these sites write an entry: place after the link, and a title that is not a heading
+  const more = rows('<li><a class="t" href="/job/austin/x/33099/103218662960">Intern, System IP</a> <span class="intro">Join us</span> <span class="location">Austin, Texas</span></li><li><a href="/job/rochester/y/33647/104345517392"> <span class="job-title">Data Intern</span> <span class="job-location">Rochester, Minnesota</span> </a></li>', http);
+  assert.deepEqual(more.map((x) => [x.title, x.place]), [['Intern, System IP', 'Austin, Texas'], ['Data Intern', 'Rochester, Minnesota']]);
   assert.equal(rad.canon('https://careers.blackrock.com/job/san-francisco/x/45831/97150826672'), 'rad:careers.blackrock.com:97150826672');
   assert.equal(rad.canon('https://example.com/job/x/y/1/97150826672'), null);
+  // a site that counts more postings than it lists: every page it names is the whole list, an empty one is not
+  const entry = (n) => `<a href="/job/austin/intern-${n}/33099/10321866${1000 + n}"><h2>Intern ${n}</h2></a>`, look = (perPage) => rad.poll({ host: 'careers.arm.com' }, { isInternTitle: () => true, http: { ...http, json: async (u) => {
+    const page = Number(u.match(/CurrentPage=(\d+)/)[1]), list = perPage[page - 1] || [];
+    return { results: `<section data-total-results="9" data-total-pages="2">${list.map(entry).join('')}</section>` };
+  } } });
+  let l = await look([[1, 2, 3], [4, 5]]); assert.deepEqual([l.items.length, l.complete], [5, true]);
+  l = await look([[1, 2, 3], []]); assert.deepEqual([l.items.length, l.complete], [3, false]);
 }
 
 // 15. a company that joins the list of good ones counts at once, also for postings that are already known
@@ -277,6 +287,9 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   const jobs = JSON.parse(files['jobs.json']).map((j, i) => ({ ...j, tr: '', ...(i ? {} : { c: 'Kaon' }) })), en = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
   en.load(jobs, JSON.parse(files['health.json']), JSON.parse(files['instances.json']));
   assert.equal(en.jobs.get(jobs[0].id).tr, 'A');
+  // a list wrote the name with an HTML code in it
+  en.load([{ ...jobs[0], c: 'General Intuition &amp; Medal' }], {}, {});
+  assert.deepEqual([en.jobs.get(jobs[0].id).c, en.jobs.get(jobs[0].id).tr], ['General Intuition & Medal', 'A']);
 }
 
 console.log(`engine tests passed (${e.jobs.size} jobs)`);

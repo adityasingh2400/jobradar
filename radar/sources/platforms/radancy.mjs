@@ -11,6 +11,13 @@ const SITES = {
   'jobs.paloaltonetworks.com': 'Palo Alto Networks',
   'jobs.boeing.com': 'Boeing',
   'www.capitalonecareers.com': 'Capital One',
+  'careers.arm.com': 'Arm',
+  'jobs.citi.com': 'Citi',
+  'careers.leidos.com': 'Leidos',
+  'careers.astrazeneca.com': 'AstraZeneca',
+  'www.schwabjobs.com': 'Charles Schwab',
+  'jobs.mayoclinic.org': 'Mayo Clinic',
+  'jobs.comcast.com': 'Comcast',
 };
 const PAGE = 100, MAX_PAGES = 6;
 
@@ -25,12 +32,15 @@ function parse(url) {
 
 const query = (page) => `ActiveFacetID=0&CurrentPage=${page}&RecordsPerPage=${PAGE}&Distance=50&RadiusUnitType=0&Keywords=intern&Location=&ShowRadius=False&IsPagination=False&CustomFacetName=&FacetTerm=&FacetType=0&SearchResultsModuleName=Search+Results&SearchFiltersModuleName=Search+Filters&SortCriteria=0&SortDirection=0&SearchType=1&OrganizationIds=&PostalCode=`;
 
-/** One entry of the list: the title is the heading, the rest of the text is place and date. */
+/** The list, entry by entry. The title is the link's heading (or the link itself); place and date stand in the link or right after it. */
 export function rows(html, http) {
-  return [...String(html).matchAll(/<a[^>]+href="([^"]*\/job\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map(([, href, body]) => {
-    const title = http.htmlText((body.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/) || [])[1] || body);
-    const place = http.htmlText((body.match(/<(?:span|p|div)[^>]*class="[^"]*location[^"]*"[^>]*>([\s\S]*?)<\/(?:span|p|div)>/i) || [])[1] || '');
-    const day = body.match(/\b(\d\d)\/(\d\d)\/(20\d\d)\b/);
+  const parts = String(html).split(/(?=<a\b[^>]*\bhref="[^"]*\/job\/[^"]+")/).slice(1);
+  return parts.map((part) => {
+    const href = part.match(/\bhref="([^"]*\/job\/[^"]+)"/)[1], end = part.indexOf('</a>'), link = part.slice(part.indexOf('>') + 1, end < 0 ? undefined : end);
+    const inner = (re, from) => http.htmlText((from.match(re) || [])[1] || '');
+    const title = inner(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/, link) || inner(/<\w+[^>]*class="[^"]*job-title[^"]*"[^>]*>([\s\S]*?)<\/\w+>/i, link) || http.htmlText(link);
+    const place = inner(/<(?:span|p|div|li)[^>]*class="[^"]*location[^"]*"[^>]*>([\s\S]*?)<\/(?:span|p|div|li)>/i, part);
+    const day = part.match(/date-posted[^>]*>\s*(\d\d)\/(\d\d)\/(20\d\d)/);
     return { href, title, place, postedAt: day ? `${day[3]}-${day[1]}-${day[2]}T00:00:00Z` : null };
   });
 }
@@ -55,20 +65,23 @@ export default {
 
   async poll(instance, ctx) {
     const origin = `https://${instance.host}`, items = new Map();
-    let total = Infinity, seen = 0;
-    for (let page = 1; page <= MAX_PAGES && seen < total; page++) {
+    let total = Infinity, pages = Infinity, seen = 0, read = 0;
+    for (let page = 1; page <= Math.min(MAX_PAGES, pages) && seen < total; page++) {
       const d = await ctx.http.json(`${origin}/search-jobs/results?${query(page)}`, { headers: { 'x-requested-with': 'XMLHttpRequest' }, timeout: 40_000 });
       if (typeof d?.results !== 'string') throw new Error(`radancy ${instance.host}: no result list`);
       const n = Number((d.results.match(/data-total-results="(\d+)"/) || [])[1]), list = rows(d.results, ctx.http);
       if (!Number.isFinite(n)) throw new Error(`radancy ${instance.host}: no result count`);
       total = n; seen += list.length;
+      pages = Number((d.results.match(/data-total-pages="(\d+)"/) || [])[1]) || Infinity;
       for (const r of list) {
         const url = new URL(r.href, origin).href, sid = this.canon(url);
         if (!sid || items.has(sid) || !ctx.isInternTitle(r.title)) continue;
         items.set(sid, { sid, title: r.title, url, locations: r.place ? [r.place] : [], postedAt: r.postedAt, comp: null });
       }
       if (!list.length) break;
+      read = page;
     }
-    return { complete: seen >= total, items: [...items.values()] };
+    // some sites count more postings than they list, so reading every page they name is the whole list too
+    return { complete: seen >= total || read >= pages, items: [...items.values()] };
   },
 };

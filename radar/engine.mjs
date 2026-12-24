@@ -19,7 +19,7 @@ const REOPEN_GAP = 12 * HOUR; // gone at least this long, then back: a reopen, n
 const UNREAD = 21 * DAY;      // a posting whose own site refuses us or is down stays this long, marked as unchecked
 const NO_BOARD = new Set([404, 410, 422]); // the board itself is gone, and its postings with it
 
-const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const clean = (s) => String(s ?? '').replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
 const ms = (iso) => {
   if (!iso) return null;
   const t = typeof iso === 'number' ? iso : Date.parse(iso);
@@ -69,8 +69,9 @@ export class Engine {
         const cats = categoriesOf(j.t);
         keep = cats.some((c) => TECH_CATS.has(c)) || (!isClearlyNonTech(j.t) && Boolean(tierOf(j.c)));
       }
-      if (!keep) { this.jobs.delete(id); dropped++; }
-      else j.tr = tierOf(j.c); // a company added to the list counts at once, not when its posting is next seen
+      if (!keep) { this.jobs.delete(id); dropped++; continue; }
+      j.c = clean(j.c);
+      j.tr = tierOf(j.c); // a company added to the list counts at once, not when its posting is next seen
     }
     if (dropped) {
       for (const [k, v] of Object.entries(this.alias)) if (!this.jobs.has(v)) delete this.alias[k];

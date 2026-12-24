@@ -316,6 +316,10 @@
   [
    "logicmonitor",
    "LogicMonitor"
+  ],
+  [
+   "wizinc",
+   "Wiz"
   ]
  ],
  "lever": [
@@ -708,6 +712,18 @@
   [
    "alpha-design-ai-inc",
    "ChipAgents"
+  ],
+  [
+   "old-mission-capital",
+   "Old Mission"
+  ],
+  [
+   "generalintuition-medal",
+   "General Intuition"
+  ],
+  [
+   "snyk",
+   "Snyk"
   ]
  ]
 }
