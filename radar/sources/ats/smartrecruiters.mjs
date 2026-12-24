@@ -7,8 +7,8 @@ export default {
   label: 'SmartRecruiters',
   kind: 'platform',
   direct: true,
-  interval: 300,
-  coldInterval: 1200,
+  // Seconds between looks, by tier. All boards share one address, which sees them as one visitor.
+  pace: { S: 180, A: 300, hot: 900, cold: 3600 },
 
   instanceFromUrl(url, company) {
     const x = u(url);

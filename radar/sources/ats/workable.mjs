@@ -7,8 +7,8 @@ export default {
   label: 'Workable',
   kind: 'platform',
   direct: true,
-  interval: 300,
-  coldInterval: 900,
+  // Seconds between looks, by tier. All boards share one address, which sees them as one visitor.
+  pace: { S: 300, A: 600, hot: 2700, cold: 10_800 },
 
   instanceFromUrl(url, company) {
     const x = u(url);

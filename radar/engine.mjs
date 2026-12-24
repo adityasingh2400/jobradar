@@ -37,6 +37,7 @@ export class Engine {
     this.alias = {};
     this.inst = {};
     this.runners = {};
+    this.rest = {}; // runner -> what turned it away, and until when it leaves that alone (lib/http.mjs)
     this.byInst = new Map();
     this.byFuzzy = new Map();
     this.changed = false; // jobs changed since last save (not just health)
@@ -51,6 +52,7 @@ export class Engine {
     this.alias = health?.alias || {};
     this.inst = instances || health?.inst || {};
     this.runners = health?.runners || {};
+    this.rest = health?.rest || {};
     this.revalidate();
     for (const j of this.jobs.values()) this.#index(j);
     this.changed = false;
@@ -402,6 +404,7 @@ export class Engine {
       open,
       total: rows.length,
       runners: this.runners,
+      rest: this.rest,
       sources,
       elite,
       alerts,

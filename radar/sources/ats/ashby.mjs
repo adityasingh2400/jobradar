@@ -16,8 +16,8 @@ export default {
   label: 'Ashby',
   kind: 'platform',
   direct: true,
-  interval: 90,
-  coldInterval: 600,
+  // Seconds between looks, by tier. All boards share one address, which sees them as one visitor.
+  pace: { S: 120, A: 300, hot: 900, cold: 3600 },
 
   instanceFromUrl(url, company) {
     const x = u(url);

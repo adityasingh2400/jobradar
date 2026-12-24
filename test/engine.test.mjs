@@ -186,10 +186,29 @@ assert.equal(r.closed, 0, 'plain 304s with nothing held change nothing');
   await assert.rejects(http.json(url), (x) => x.status === 'refused');
   await assert.rejects(http.json(url), (x) => x.status === 'refused');
   assert.equal(asked, 1, 'asked once, then it rests');
-  assert.ok(http.restingUntil(host) > Date.now() + 60_000);
+  assert.ok(http.restingUntil(host) > Date.now() + 30 * 60_000);
+  // a restart, or the next run on GitHub, still knows
+  const e4 = new Engine({ adapters, canon, config: { minStart: '2026-11' }, now: () => now });
+  e4.rest = { ...e4.rest, mac: http.restState() };
+  const saved = JSON.parse(e4.serialize({ runner: 'mac' })['health.json']);
   http.resetPacing(); open = true;
+  http.loadRest(saved.rest.actions); http.loadRest(saved.rest.mac);
+  await assert.rejects(http.json(url), (x) => x.status === 'refused');
+  assert.equal(asked, 1, 'not asked again before its rest is over');
+  http.resetPacing();
   assert.equal((await http.json(url)).ok, 1);
   assert.equal(http.restingUntil(host), 0);
+  // turned away again soon after it answered: a longer rest, and more time between requests from then on
+  http.resetPacing(); http.loadRest({ [host]: { n: 1, at: 1, until: 1, ok: 0, gap: 0 } });
+  await http.json(url); open = false;
+  await assert.rejects(http.json(url), (x) => x.status === 'refused');
+  assert.ok(http.restingUntil(host) > Date.now() + 5 * 3_600_000);
+  assert.ok(http.restState()[host].gap >= 2000);
+  // a steady gap holds between requests that follow each other, not only between those that wait together
+  http.resetPacing(); http.setSteadyGap(host, 60); open = true;
+  const t0 = Date.now(); for (let i = 0; i < 5; i++) await http.json(url);
+  assert.ok(Date.now() - t0 >= 230, `five requests took ${Date.now() - t0} ms`);
+  http.setSteadyGap(host, 0); http.resetPacing();
   srv.close();
 }
 

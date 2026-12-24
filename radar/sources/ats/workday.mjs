@@ -53,8 +53,8 @@ export default {
   kind: 'platform',
   direct: true,
   // Seconds between looks. 1,675 boards on 14 clusters, each cluster one address to Cloudflare: at every 5 minutes that
-  // was four requests a second, and in December the big clusters began to turn the radar away. This is a tenth of it.
-  pace: { S: 300, A: 900, hot: 3600, cold: 21_600 },
+  // was four requests a second, and in December the big clusters began to turn the radar away.
+  pace: { S: 900, A: 3600, hot: 10_800, cold: 43_200 },
 
   instanceFromUrl(url, company) {
     const p = parse(url);

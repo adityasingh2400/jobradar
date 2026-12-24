@@ -61,6 +61,7 @@ const ctx = { http, isInternTitle: (t) => isInternTitle(t) || isProgramTitle(t),
 
 function loadFromStore() {
   engine.load(store.read('jobs.json') || [], store.read('health.json') || {}, store.read('instances.json') || {});
+  http.loadRest(engine.rest[runner]); // what turned this runner away before it was restarted
 }
 
 // ---------- tasks ----------
@@ -68,9 +69,8 @@ const MIN = 60_000;
 const HOUR = 3_600_000;
 // Elite companies are polled much more often than the long tail.
 const ELITE_INTERVAL = { gh: 60, lever: 60, ashby: 60 };
-// No board below tier S is polled more often than every 3 minutes: checking a long-tail board every
-// 90 s instead of 180 s finds almost nothing sooner, and ~2,000 Greenhouse/Ashby/Lever boards were on 90 s.
-// The floor took scheduled polls from ~21 to ~15 a second (2026-12-20).
+// No board below tier S is polled more often than every 3 minutes, and the systems that carry hundreds of boards
+// each name a calmer `pace` of their own: they see all of it as one visitor.
 // Aggregators are exempt (one feed covers thousands of companies, and most answers are a cheap 304).
 const MIN_INTERVAL_S = 180;
 const TIERS = JSON.parse(readFileSync(join(ROOT, 'config/tiers.json'), 'utf8'));
@@ -151,7 +151,7 @@ async function runTask(t) {
 // Per-source task caps. Without them, slow sources (Workday) fill every slot while waiting on
 // their own rate limits and starve everything else (head-of-line blocking).
 const TASK_CAPS = { gh: 12, lever: 6, ashby: 12, wd: 14, sr: 4, wk: 1, linkedin: 1, 'linkedin-co': 1 };
-const capFor = (t) => (t.lane !== t.a.id ? 2 : t.a.concurrency ?? TASK_CAPS[t.a.id] ?? 4);
+const capFor = (t) => (t.lane !== t.a.id ? 1 : t.a.concurrency ?? TASK_CAPS[t.a.id] ?? 4);
 
 /** Run tasks round-robin across sources, honoring per-source caps and a global cap. */
 function runPool(tasks, { global, deadline = Infinity, onResult }) {
@@ -300,7 +300,7 @@ function alertsFrom(tasks, elite, outages = platformOutages(tasks)) {
     alerts.push({ level: 'warn', text: `${s.label} is down for every company${s.lastOk ? ` since ${ptTime(s.lastOk)} PT` : ''} (${s.failing} of ${s.n} boards failing): a vendor outage, nothing to fix on our side${hit.length ? `. ${hit.join(', ')} covered by aggregators meanwhile` : ''}` });
   }
   const wd = tasks.filter((t) => t.a.id === 'wd'), unread = wd.filter((t) => now - (engine.inst[t.key]?.ok || 0) > 24 * HOUR);
-  if (unread.length >= 50) alerts.push({ level: 'warn', text: `Workday turns programs away: ${unread.length} of its ${wd.length} career sites have not been read for a day. The public lists still cover those companies, later than usual` });
+  if (unread.length >= 50) alerts.push({ level: 'warn', text: `Workday is not answering: ${unread.length} of its ${wd.length} career sites have not been read for a day. The public lists carry about half of what those companies post` });
   for (const e of elite) {
     if (e.state !== 'down') continue;
     const worst = e.feeds.find((f) => !f.healthy && !f.src.startsWith('linkedin'));
@@ -321,6 +321,7 @@ function alertsFrom(tasks, elite, outages = platformOutages(tasks)) {
 async function publish(tasks, runnerInfo, message) {
   for (let attempt = 0; attempt < 5; attempt++) {
     engine.pruneInstances(new Set(tasks.map((t) => t.key)));
+    engine.rest = { ...engine.rest, [runner]: http.restState() };
     const outages = platformOutages(tasks);
     const elite = eliteSummary(tasks, outages);
     const files = engine.serialize({ runner, runnerInfo, sources: sourceSummary(tasks), elite, alerts: alertsFrom(tasks, elite, outages) });
