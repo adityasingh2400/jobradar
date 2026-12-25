@@ -3298,7 +3298,7 @@
 "paylocity:jsl-technologies":{"a":"paylocity","ok":1798232233837,"fails":0,"ms":3389,"n":0,"rv":3},
 "paylocity:lactalis":{"a":"paylocity","ok":1798232553860,"fails":0,"ms":1340,"n":13,"rv":3},
 "paylocity:lasting-change":{"a":"paylocity","ok":1798232856258,"fails":0,"ms":10635,"n":0,"rv":3},
-"paylocity:luzco-technologies-llc":{"a":"paylocity","ok":1793423716431,"fails":1740,"ms":536,"n":2,"rv":2,"err":"paylocity: cannot resolve a company board for paylocity:luzco-technologies-llc (seed jobs 4361617 closed)","errAt":1798230431747},
+"paylocity:luzco-technologies-llc":{"a":"paylocity","ok":1793423716431,"fails":1741,"ms":536,"n":2,"rv":2,"err":"paylocity: cannot resolve a company board for paylocity:luzco-technologies-llc (seed jobs 4361617 closed)","errAt":1798233324888},
 "paylocity:meyer-distributing":{"a":"paylocity","ok":1798232858540,"fails":0,"ms":1794,"n":0,"rv":3},
 "paylocity:monti-inc":{"a":"paylocity","ok":1792629605118,"fails":1952,"ms":604,"n":0,"rv":2,"err":"paylocity: cannot resolve a company board for paylocity:monti-inc (seed jobs 4581611 closed)","errAt":1798231940480},
 "paylocity:nokia-federal-solutions":{"a":"paylocity","ok":1798232845656,"fails":0,"ms":407,"n":0,"rv":3},
